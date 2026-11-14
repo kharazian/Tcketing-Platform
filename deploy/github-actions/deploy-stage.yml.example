@@ -1,0 +1,51 @@
+# PRIVATE PROJECT: copy this file to .github/workflows/deploy-stage.yml
+# after replacing runner labels, branch names, Compose project names, and secret names.
+name: Deploy Stage
+
+on:
+  push:
+    branches:
+      - dev
+  workflow_dispatch:
+
+concurrency:
+  group: obp-server-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, linux, obp-deploy]
+    environment: stage
+    env:
+      COMPOSE_PROJECT_NAME: obp-stage
+      DEPLOY_ENV_FILE_NAME: obp-stage.env
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+
+      - name: Write stage env file on the server
+        env:
+          DEPLOY_ENV_FILE: ${{ secrets.STAGE_ENV_FILE }}
+        run: |
+          set -eu
+          DEPLOY_ENV_FILE_PATH="${RUNNER_TEMP}/${DEPLOY_ENV_FILE_NAME}"
+
+          if [ -z "${DEPLOY_ENV_FILE:-}" ]; then
+            echo "::error::STAGE_ENV_FILE is empty; set it in the stage environment."
+            exit 1
+          fi
+
+          umask 077
+          printf '%s\n' "$DEPLOY_ENV_FILE" > "$DEPLOY_ENV_FILE_PATH"
+
+      - name: Deploy stage from checked-out source
+        run: |
+          set -eu
+          DEPLOY_ENV_FILE_PATH="${RUNNER_TEMP}/${DEPLOY_ENV_FILE_NAME}"
+          docker compose -p "$COMPOSE_PROJECT_NAME" --profile migrate --env-file "$DEPLOY_ENV_FILE_PATH" -f deploy/compose.yml -f deploy/compose.stage.example.yml -f deploy/compose.proxy.yml build
+          docker compose -p "$COMPOSE_PROJECT_NAME" --env-file "$DEPLOY_ENV_FILE_PATH" -f deploy/compose.yml -f deploy/compose.stage.example.yml -f deploy/compose.proxy.yml up -d postgres redis
+          docker compose -p "$COMPOSE_PROJECT_NAME" --env-file "$DEPLOY_ENV_FILE_PATH" -f deploy/compose.yml -f deploy/compose.stage.example.yml -f deploy/compose.proxy.yml stop api web
+          docker compose -p "$COMPOSE_PROJECT_NAME" --profile migrate --env-file "$DEPLOY_ENV_FILE_PATH" -f deploy/compose.yml -f deploy/compose.stage.example.yml -f deploy/compose.proxy.yml run --rm migrator
+          docker compose -p "$COMPOSE_PROJECT_NAME" --env-file "$DEPLOY_ENV_FILE_PATH" -f deploy/compose.yml -f deploy/compose.stage.example.yml -f deploy/compose.proxy.yml up -d --remove-orphans
+          docker compose -p "$COMPOSE_PROJECT_NAME" --env-file "$DEPLOY_ENV_FILE_PATH" -f deploy/compose.yml -f deploy/compose.stage.example.yml -f deploy/compose.proxy.yml ps

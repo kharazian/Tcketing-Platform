@@ -1,0 +1,17 @@
+{
+  "name": "ticketing-platform",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "bash scripts/dev.sh",
+    "test": "npm --prefix src/app test",
+    "build": "npm --prefix src/app run build",
+    "test:api": "dotnet run --project src/api.Tests/TicketingPlatform.Api.Tests.csproj",
+    "test:e2e:ticketing": "bash scripts/test-browser.sh e2e/ticketing-foundation.spec.ts",
+    "test:e2e": "bash scripts/test-browser.sh",
+    "format": "prettier --write src/app/src/features/ticketing src/app/src/components/shared src/app/src/components/ui/Sheet.tsx src/app/src/components/ui/Modal.tsx src/app/src/components/ui/Tabs.tsx src/app/e2e/ticketing-foundation.spec.ts"
+  },
+  "devDependencies": {
+    "prettier": "^3.6.2"
+  }
+}

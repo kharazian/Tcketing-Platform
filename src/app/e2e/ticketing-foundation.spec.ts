@@ -1,0 +1,354 @@
+import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+const env = Object.fromEntries(
+  readFileSync(resolve(process.cwd(), "../../.env"), "utf8")
+    .split(/\r?\n/)
+    .filter((line) => line && !line.startsWith("#") && line.includes("="))
+    .map((line) => [
+      line.slice(0, line.indexOf("=")),
+      line.slice(line.indexOf("=") + 1),
+    ]),
+);
+async function login(page: Page) {
+  await page.goto("/login");
+  await page
+    .getByLabel("Email", { exact: true })
+    .fill(env.BOOTSTRAP_ADMIN_EMAIL);
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill(env.BOOTSTRAP_ADMIN_PASSWORD);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Ticketing overview", exact: true }),
+  ).toBeVisible();
+}
+test("read-only tickets, internal note persistence, filtered export and audit", async ({
+  page,
+}) => {
+  await login(page);
+  await expect(
+    page.getByText(
+      "The legacy database is not connected. All ticket records shown are sample data.",
+    ),
+  ).toBeVisible();
+  const initial = await (
+    await page.request.get("/api/ticketing/tickets?pageSize=5")
+  ).json();
+  expect(initial.data.total).toBe(48);
+  expect(initial.source.isDemo).toBe(true);
+  expect(initial.source.canWrite).toBe(false);
+  expect(
+    (
+      await page.request.get("/api/ticketing/tickets?sort=arbitrary_sql")
+    ).status(),
+  ).toBe(400);
+  expect(
+    (await page.request.get("/api/ticketing/tickets?pageSize=500")).status(),
+  ).toBe(400);
+  expect(
+    (
+      await page.request.post("/api/ticketing/tickets", {
+        data: { subject: "Not permitted" },
+      })
+    ).status(),
+  ).toBe(405);
+  await page.goto("/tickets");
+  const table = page.getByRole("table", { name: "Tickets" });
+  await expect(table).toBeVisible();
+  await page
+    .getByRole("combobox", { name: "Status", exact: true })
+    .selectOption("open");
+  await expect(table.getByRole("row")).toHaveCount(10);
+  await page.getByRole("button", { name: "Save view", exact: true }).click();
+  await page.reload();
+  await expect(
+    page.getByRole("combobox", { name: "Status", exact: true }),
+  ).toHaveValue("open");
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
+  await page.getByRole("button", { name: "Save view", exact: true }).click();
+  await table.getByRole("button", { name: /INC-/ }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Ticket details" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("tab", { name: "Internal notes" }).click();
+  const body = `E2E ticketing note ${Date.now()} <script>never-execute</script>`;
+  await dialog.getByLabel("Add an internal note").fill(body);
+  const noteSaved = page.waitForResponse(
+    (response) =>
+      response.url().includes("/notes") &&
+      response.request().method() === "POST",
+  );
+  await dialog.getByRole("button", { name: "Save note", exact: true }).click();
+  expect((await noteSaved).status()).toBe(201);
+  await expect(dialog.getByText(body, { exact: true })).toBeVisible();
+  expect(await dialog.locator("script").count()).toBe(0);
+  await page.reload();
+  await page.getByRole("tab", { name: "Internal notes" }).click();
+  await expect(page.getByText(body, { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const downloadStarted = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export CSV", exact: true }).click();
+  const download = await downloadStarted;
+  expect(download.suggestedFilename()).toBe("tickets.csv");
+  const stream = await download.createReadStream();
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
+  const csv = Buffer.concat(chunks).toString("utf8");
+  expect(csv).toContain(
+    "Number,Subject,Status,Priority,Requester,Assignee,Updated",
+  );
+  expect(csv.match(/INC-/g)?.length).toBe(48);
+  for (const action of ["ticket_note_created", "tickets_exported"]) {
+    const audit = await page.request.get(
+      `/api/compliance/audit?action=${action}`,
+    );
+    expect(audit.ok()).toBeTruthy();
+    expect((await audit.json()).items.length).toBeGreaterThan(0);
+  }
+  expect(
+    (await (await page.request.get("/api/ticketing/tickets")).json()).data
+      .total,
+  ).toBe(48);
+  await page.goto("/ticket-reports");
+  await expect(
+    page.getByRole("heading", { name: "Ticket reports", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("table", { name: "Ticket counts by priority" }),
+  ).toBeVisible();
+});
+test("responsive layouts, detail focus containment and dark theme", async ({
+  page,
+}) => {
+  await login(page);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  for (const width of [360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const path of [
+      "/",
+      "/tickets",
+      "/ticket-reports",
+      "/users",
+      "/settings",
+      "/compliance",
+      "/notifications",
+      "/profile",
+    ]) {
+      await page.goto(path);
+      await page.waitForLoadState("networkidle");
+      const size = await page.evaluate(() => ({
+        scroll: document.documentElement.scrollWidth,
+        width: innerWidth,
+      }));
+      expect(size.scroll, `${path} at ${width}px`).toBeLessThanOrEqual(
+        size.width + 1,
+      );
+      await page.screenshot({
+        path: `test-results/ticketing-${path === "/" ? "overview" : path.slice(1)}-${width}.png`,
+        fullPage: true,
+      });
+    }
+    if (width === 360) {
+      await page.goto("/users");
+      await page
+        .getByRole("button", { name: "Create user", exact: true })
+        .click();
+      const modal = page.getByRole("dialog", {
+        name: "Create user",
+        exact: true,
+      });
+      await expect(modal).toBeVisible();
+      const box = await modal.boundingBox();
+      expect(box!.width).toBeLessThanOrEqual(width);
+      expect(box!.height).toBeLessThanOrEqual(900);
+      await page.keyboard.press("Tab");
+      expect(
+        await modal.evaluate((element) =>
+          element.contains(document.activeElement),
+        ),
+      ).toBe(true);
+      await page.keyboard.press("Escape");
+      await expect(modal).toHaveCount(0);
+    }
+    await page.goto("/tickets?ticket=legacy-1");
+    const dialog = page.getByRole("dialog", { name: "Ticket details" });
+    await expect(dialog).toBeVisible();
+    expect((await dialog.boundingBox())!.width).toBeLessThanOrEqual(width);
+    await page.keyboard.press("Tab");
+    expect(
+      await dialog.evaluate((element) =>
+        element.contains(document.activeElement),
+      ),
+    ).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  }
+  await page.goto("/tickets");
+  const toggle = page.getByRole("button", {
+    name: /Switch to dark|Toggle app theme|dark mode/i,
+  });
+  await expect(toggle.first()).toBeVisible();
+  await toggle.first().click();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await page.screenshot({
+    path: "test-results/ticketing-dark-1440.png",
+    fullPage: true,
+  });
+  expect(errors).toEqual([]);
+});
+test("anonymous and ungranted users cannot access ticket data", async ({
+  request,
+  browser,
+}) => {
+  const paths = [
+    "/api/ticketing/source",
+    "/api/ticketing/tickets",
+    "/api/ticketing/summary",
+    "/api/ticketing/export.csv",
+    "/api/ticketing/tickets/legacy-1/notes",
+  ];
+  for (const path of paths)
+    expect((await request.get(path)).status()).toBe(401);
+  const context = await browser.newContext({
+    baseURL: "http://127.0.0.1:5176",
+  });
+  try {
+    expect(
+      (
+        await context.request.post("/api/auth/login", {
+          data: {
+            email: "viewer.demo@company.test",
+            password: "DemoUser!2026",
+          },
+        })
+      ).ok(),
+    ).toBeTruthy();
+    for (const path of paths)
+      expect((await context.request.get(path)).status()).toBe(403);
+    expect(
+      (
+        await context.request.post("/api/ticketing/tickets/legacy-1/notes", {
+          data: { body: "Forbidden" },
+        })
+      ).status(),
+    ).toBe(403);
+  } finally {
+    await context.close();
+  }
+});
+
+test("a read-only role can view tickets but cannot annotate, export, or administer users", async ({
+  playwright,
+}) => {
+  const admin = await playwright.request.newContext({
+    baseURL: "http://127.0.0.1:5176",
+  });
+  const reader = await playwright.request.newContext({
+    baseURL: "http://127.0.0.1:5176",
+  });
+  const suffix = crypto.randomUUID();
+  let userId = "";
+  let roleId = "";
+  const name = `E2E Ticket Reader ${suffix}`;
+  try {
+    expect(
+      (
+        await admin.post("/api/auth/login", {
+          data: {
+            email: env.BOOTSTRAP_ADMIN_EMAIL,
+            password: env.BOOTSTRAP_ADMIN_PASSWORD,
+          },
+        })
+      ).ok(),
+    ).toBeTruthy();
+    const createdRole = await admin.post("/api/roles", {
+      data: {
+        name,
+        description: "Disposable acceptance-test role",
+        isActive: true,
+      },
+    });
+    expect(createdRole.status()).toBe(201);
+    const role = await createdRole.json();
+    roleId = role.id;
+    const permissions = await (
+      await admin.get(`/api/roles/${roleId}/permissions`)
+    ).json();
+    expect(
+      (
+        await admin.put(`/api/roles/${roleId}/permissions`, {
+          data: {
+            ...permissions,
+            permissions: ["tickets.view"],
+            formPermissions: [],
+            reportPermissions: [],
+            fieldPermissions: [],
+          },
+        })
+      ).ok(),
+    ).toBeTruthy();
+    const email = `ticket-reader-${suffix}@example.test`;
+    const password = `Test-${crypto.randomUUID()}!`;
+    const createdUser = await admin.post("/api/users", {
+      data: {
+        name,
+        email,
+        password,
+        roleIds: [roleId],
+        departmentIds: [],
+        groupIds: [],
+        isActive: true,
+      },
+    });
+    expect(createdUser.status()).toBe(201);
+    userId = (await createdUser.json()).id;
+    expect(
+      (
+        await reader.post("/api/auth/login", { data: { email, password } })
+      ).ok(),
+    ).toBeTruthy();
+    expect((await reader.get("/api/ticketing/tickets")).status()).toBe(200);
+    expect((await reader.get("/api/ticketing/tickets/legacy-1")).status()).toBe(
+      200,
+    );
+    expect((await reader.get("/api/ticketing/summary")).status()).toBe(200);
+    expect((await reader.get("/api/ticketing/export.csv")).status()).toBe(403);
+    expect(
+      (
+        await reader.post("/api/ticketing/tickets/legacy-1/notes", {
+          data: { body: "Forbidden" },
+        })
+      ).status(),
+    ).toBe(403);
+    expect((await reader.get("/api/users")).status()).toBe(403);
+  } finally {
+    if (userId) {
+      const user = await (await admin.get(`/api/users/${userId}`)).json();
+      await admin.put(`/api/users/${userId}`, {
+        data: {
+          name: user.name,
+          isActive: false,
+          roleIds: [],
+          departmentIds: [],
+          groupIds: [],
+          concurrencyStamp: user.concurrencyStamp,
+        },
+      });
+    }
+    if (roleId) {
+      const role = await (await admin.get(`/api/roles/${roleId}`)).json();
+      await admin.put(`/api/roles/${roleId}`, {
+        data: {
+          name,
+          description: "Inactive acceptance-test fixture",
+          isActive: false,
+          concurrencyStamp: role.concurrencyStamp,
+        },
+      });
+    }
+    await admin.dispose();
+    await reader.dispose();
+  }
+});

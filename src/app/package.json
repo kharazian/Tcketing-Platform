@@ -1,0 +1,49 @@
+{
+  "name": "ticketing-platform-app",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "quality:dashboard": "node scripts/check-dashboard-bundle.mjs",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:e2e:dashboard": "playwright test e2e/dashboard-lifecycle.spec.ts",
+    "preview": "vite preview",
+    "test:ticketing": "vitest run src/features/ticketing src/components/shared",
+    "test:e2e:ticketing": "playwright test e2e/ticketing-foundation.spec.ts"
+  },
+  "dependencies": {
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
+    "@radix-ui/react-dialog": "^1.1.15",
+    "@radix-ui/react-tabs": "^1.1.13",
+    "@tanstack/react-query": "^5.100.6",
+    "@tanstack/react-table": "^8.21.3",
+    "@xyflow/react": "^12.11.0",
+    "clsx": "^2.1.1",
+    "lucide-react": "latest",
+    "react": "latest",
+    "react-dom": "latest",
+    "react-router-dom": "7.18.2",
+    "tailwind-merge": "^3.5.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.62.0",
+    "@tailwindcss/vite": "latest",
+    "@testing-library/react": "^16.1.0",
+    "@types/react": "latest",
+    "@types/react-dom": "latest",
+    "@vitejs/plugin-react": "latest",
+    "jsdom": "^25.0.1",
+    "tailwindcss": "latest",
+    "typescript": "latest",
+    "vite": "8.2.2",
+    "vitest": "^4.1.7"
+  }
+}
