@@ -1,3 +1,4 @@
+import { useTicketQueryKeys } from "../useTicketQueryKeys";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -12,13 +13,14 @@ import { ticketingApi } from "../api";
 import { SourceNotice } from "../components/SourceNotice";
 import { priorityLabels, statusLabels } from "../types";
 export function TicketReports() {
+  const keys = useTicketQueryKeys();
   const [status, setStatus] = useState("");
   const report = useQuery({
-    queryKey: ["tickets", "report", status],
+    queryKey: keys.report(status),
     queryFn: ({ signal }) => ticketingApi.summary({ status }, signal),
   });
   const source = useQuery({
-    queryKey: ["tickets", "source"],
+    queryKey: keys.source(),
     queryFn: ticketingApi.source,
   });
   const max = Math.max(

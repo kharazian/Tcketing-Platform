@@ -25,6 +25,10 @@ export function Pagination({
 }: PaginationProps) {
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const outOfRange = page > totalPages;
+  const sizes = [...new Set([...PAGE_SIZE_OPTIONS, pageSize])].sort(
+    (a, b) => a - b,
+  );
   const to = Math.min(page * pageSize, total);
 
   // Build page number array: always show first, last, current ± 1, with ellipsis
@@ -45,22 +49,31 @@ export function Pagination({
   }
 
   return (
-    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-border px-4 py-3">
+    <nav
+      aria-label="Pagination"
+      className="flex min-w-0 w-full flex-col sm:flex-row items-center justify-between gap-3 border-t border-border px-4 py-3"
+    >
       {/* Left: count + per-page selector */}
-      <div className="flex items-center gap-3 text-sm text-muted-foreground">
-        <span>{total === 0 ? "No results" : `${from}–${to} of ${total}`}</span>
+      <div className="flex max-w-full flex-wrap items-center justify-center gap-3 text-sm text-muted-foreground">
+        <span role="status">
+          {total === 0
+            ? "No results"
+            : outOfRange
+              ? `No results on this page · ${total} total`
+              : `${from}–${to} of ${total}`}
+        </span>
         <div className="flex items-center gap-1.5">
           <span className="text-xs text-muted-foreground">Per page:</span>
           <select
             aria-label="Rows per page"
             value={pageSize}
             onChange={(e) => {
+              // The controlled parent resets its query atomically with the new size.
               onPageSizeChange(Number(e.target.value));
-              onPageChange(1);
             }}
             className="h-7 rounded border border-border bg-card px-1.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
           >
-            {PAGE_SIZE_OPTIONS.map((s) => (
+            {sizes.map((s) => (
               <option key={s} value={s}>
                 {s}
               </option>
@@ -70,17 +83,19 @@ export function Pagination({
       </div>
 
       {/* Right: page controls */}
-      <div className="flex items-center gap-1">
+      <div className="flex max-w-full flex-wrap items-center justify-center gap-1">
         <PageBtn
           onClick={() => onPageChange(1)}
-          disabled={page === 1}
+          disabled={page <= 1}
           title="First page"
         >
           <ChevronsLeft className="h-3.5 w-3.5" />
         </PageBtn>
         <PageBtn
-          onClick={() => onPageChange(page - 1)}
-          disabled={page === 1}
+          onClick={() =>
+            onPageChange(Math.max(1, Math.min(page - 1, totalPages)))
+          }
+          disabled={page <= 1}
           title="Previous page"
         >
           <ChevronLeft className="h-3.5 w-3.5" />
@@ -97,6 +112,7 @@ export function Pagination({
           ) : (
             <button
               key={p}
+              type="button"
               aria-label={`Page ${p}`}
               aria-current={p === page ? "page" : undefined}
               onClick={() => onPageChange(p)}
@@ -127,7 +143,7 @@ export function Pagination({
           <ChevronsRight className="h-3.5 w-3.5" />
         </PageBtn>
       </div>
-    </div>
+    </nav>
   );
 }
 
@@ -144,6 +160,8 @@ function PageBtn({
 }) {
   return (
     <button
+      type="button"
+      aria-label={title}
       onClick={onClick}
       disabled={disabled}
       title={title}

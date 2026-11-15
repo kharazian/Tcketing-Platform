@@ -61,7 +61,7 @@ export function TableCard({
     <div
       ref={card}
       data-table-card
-      className="relative flex flex-col rounded-lg border border-border bg-card"
+      className="relative flex min-w-0 max-w-full flex-col rounded-lg border border-border bg-card"
     >
       <div
         ref={ref}
@@ -75,7 +75,7 @@ export function TableCard({
       {wide && !atEnd && (
         <div
           aria-hidden
-          className="pointer-events-none absolute right-0 top-0 w-10 bg-gradient-to-l from-white to-transparent"
+          className="pointer-events-none absolute right-0 top-0 w-10 bg-gradient-to-l from-card to-transparent"
           style={{ height: fadeH }}
         />
       )}
@@ -90,10 +90,14 @@ export function TableCard({
                   if (el)
                     el.scrollBy({
                       left: atEnd ? -el.scrollWidth : el.clientWidth * 0.8,
-                      behavior: "smooth",
+                      behavior: window.matchMedia?.(
+                        "(prefers-reduced-motion: reduce)",
+                      ).matches
+                        ? "auto"
+                        : "smooth",
                     });
                 }}
-                className="rounded px-2 py-0.5 text-xs text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-600"
+                className="rounded px-2 py-0.5 text-xs text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
               >
                 {atEnd ? "← First columns" : "More columns →"}
               </button>
@@ -126,7 +130,7 @@ function useFitHeight(
       const view = parent ? parent.clientHeight : window.innerHeight;
       const parentTop = parent
         ? parent.getBoundingClientRect().top - parent.scrollTop
-        : 0;
+        : -window.scrollY;
       const top =
         (scroll.current ?? el).getBoundingClientRect().top - parentTop;
       const below =

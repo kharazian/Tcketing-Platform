@@ -1,13 +1,6 @@
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import {
-  Fragment,
-  createElement,
-  isValidElement,
-  useMemo,
-  useState,
-  type ComponentType,
-  type ReactNode,
-} from "react";
-import {
+  flexRender,
   getCoreRowModel,
   useReactTable,
   type ColumnDef,
@@ -98,7 +91,13 @@ export interface DataTableProps<T> {
    *  The keyboard way is the column chooser's ↑ ↓. */
   onColumnMove?: (id: string, beforeId: string | null) => void;
   /** A controlled search box, applied on Enter. */
-  search?: { value: string; onSubmit: (value: string) => void };
+  search?: {
+    value: string;
+    onSubmit: (value: string) => void;
+    ariaLabel?: string;
+    placeholder?: string;
+    maxLength?: number;
+  };
   /** Controls placed after the search box (e.g. filters), and actions on the right. */
   filters?: ReactNode;
   toolbar?: ReactNode;
@@ -214,30 +213,34 @@ export function DataTable<T>({
     },
   });
 
-  const pager =
-    pagination && pagination.total > 0 ? (
-      <Pagination
-        page={pagination.page}
-        pageSize={pagination.pageSize}
-        total={pagination.total}
-        onPageChange={pagination.onPageChange}
-        onPageSizeChange={pagination.onPageSizeChange}
-      />
-    ) : null;
+  const visibleColumnCount = table.getVisibleLeafColumns().length;
+  const pager = pagination ? (
+    <Pagination
+      page={pagination.page}
+      pageSize={pagination.pageSize}
+      total={pagination.total}
+      onPageChange={pagination.onPageChange}
+      onPageSizeChange={pagination.onPageSizeChange}
+    />
+  ) : null;
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex min-w-0 max-w-full flex-col gap-3">
       {(search || toolbar || filters || leading || afterSearch) && (
         <div className="flex flex-wrap items-center gap-2">
           {leading}
           {search && (
             <Input
-              aria-label="Search"
-              placeholder="Search…"
+              aria-label={search.ariaLabel ?? "Search"}
+              placeholder={search.placeholder ?? "Search…"}
+              maxLength={search.maxLength}
               value={searchDraft}
               className="max-w-xs"
               onChange={(e) => setSearchDraft(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") search.onSubmit(searchDraft.trim());
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  search.onSubmit(searchDraft.trim());
+                }
               }}
             />
           )}
@@ -268,7 +271,7 @@ export function DataTable<T>({
           >
             <thead
               data-sticky-head
-              className="sticky top-0 z-[1] bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground shadow-[inset_0_-1px_0_0_var(--color-neutral-200,#e5e7eb)]"
+              className="sticky top-0 z-[1] bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground shadow-[inset_0_-1px_0_0_var(--color-border)]"
             >
               {table.getHeaderGroups().map((hg) => (
                 <tr key={hg.id}>
@@ -286,16 +289,21 @@ export function DataTable<T>({
                     return (
                       <th
                         key={h.id}
+                        scope={h.column.columns.length ? "colgroup" : "col"}
+                        colSpan={h.colSpan}
                         className={cn(
                           cellPad,
                           "font-medium",
                           dragging === h.column.id && "opacity-40",
                           dropOn === h.column.id &&
                             dragging !== h.column.id &&
-                            "shadow-[inset_2px_0_0_0_var(--color-primary-600,#0a7c7c)]",
+                            "shadow-[inset_2px_0_0_0_var(--color-primary)]",
                         )}
                         aria-sort={
-                          dir
+                          !h.isPlaceholder &&
+                          h.column.columns.length === 0 &&
+                          dir &&
+                          sorting[0]?.id === h.column.id
                             ? dir === "desc"
                               ? "descending"
                               : "ascending"
@@ -321,11 +329,16 @@ export function DataTable<T>({
                           onColumnMove
                             ? (e) => {
                                 e.preventDefault();
-                                const id =
-                                  e.dataTransfer.getData("text/x-column") ||
-                                  dragging;
-                                if (id && id !== h.column.id)
-                                  onColumnMove(id, h.column.id);
+                                // Only this table's active drag may reorder its visible columns.
+                                const ids = table
+                                  .getVisibleLeafColumns()
+                                  .map((column) => column.id);
+                                if (
+                                  dragging &&
+                                  ids.includes(dragging) &&
+                                  dragging !== h.column.id
+                                )
+                                  onColumnMove(dragging, h.column.id);
                                 setDragging(null);
                                 setDropOn(null);
                               }
@@ -341,27 +354,53 @@ export function DataTable<T>({
                         }
                       >
                         <span className="inline-flex items-center gap-1">
-                          {onColumnMove && (
-                            // The grip is what is dragged (a press on the sort button never starts a drag);
-                            // the keyboard way is the column chooser's ↑ ↓.
-                            <span
-                              draggable
-                              aria-hidden
-                              data-column-grip={h.column.id}
-                              title="Drag to move the column"
-                              className="-ml-1 cursor-grab text-muted-foreground hover:text-muted-foreground active:cursor-grabbing"
-                              onDragStart={(e) => {
-                                e.dataTransfer.setData(
-                                  "text/x-column",
-                                  h.column.id,
-                                );
-                                e.dataTransfer.effectAllowed = "move";
-                                setDragging(h.column.id);
-                              }}
-                            >
-                              <GripVertical className="h-3 w-3" />
-                            </span>
-                          )}
+                          {onColumnMove &&
+                            !h.isPlaceholder &&
+                            h.column.columns.length === 0 && (
+                              <button
+                                type="button"
+                                draggable
+                                aria-label={`Move column ${typeof h.column.columnDef.header === "string" ? h.column.columnDef.header : h.column.id}`}
+                                data-column-grip={h.column.id}
+                                title="Drag, or use Left/Right arrow keys to move the column"
+                                className="-ml-1 cursor-grab text-muted-foreground hover:text-muted-foreground active:cursor-grabbing"
+                                onKeyDown={(event) => {
+                                  if (
+                                    event.key !== "ArrowLeft" &&
+                                    event.key !== "ArrowRight"
+                                  )
+                                    return;
+                                  event.preventDefault();
+                                  const ids = table
+                                    .getVisibleLeafColumns()
+                                    .map((column) => column.id);
+                                  const index = ids.indexOf(h.column.id);
+                                  if (event.key === "ArrowLeft" && index > 0)
+                                    onColumnMove(h.column.id, ids[index - 1]);
+                                  if (
+                                    event.key === "ArrowRight" &&
+                                    index < ids.length - 1
+                                  )
+                                    onColumnMove(
+                                      h.column.id,
+                                      ids[index + 2] ?? null,
+                                    );
+                                }}
+                                onDragStart={(e) => {
+                                  e.dataTransfer.setData(
+                                    "text/x-column",
+                                    h.column.id,
+                                  );
+                                  e.dataTransfer.effectAllowed = "move";
+                                  setDragging(h.column.id);
+                                }}
+                              >
+                                <GripVertical
+                                  aria-hidden="true"
+                                  className="h-3 w-3"
+                                />
+                              </button>
+                            )}
                           {h.isPlaceholder ? null : canSort ? (
                             <button
                               type="button"
@@ -373,10 +412,10 @@ export function DataTable<T>({
                                 })
                               }
                             >
-                              <Render
-                                def={h.column.columnDef.header}
-                                ctx={h.getContext()}
-                              />
+                              {flexRender(
+                                h.column.columnDef.header,
+                                h.getContext(),
+                              )}
                               {dir === "asc" ? (
                                 <ArrowUp className="h-3 w-3" />
                               ) : dir === "desc" ? (
@@ -391,10 +430,10 @@ export function DataTable<T>({
                               )}
                             </button>
                           ) : (
-                            <Render
-                              def={h.column.columnDef.header}
-                              ctx={h.getContext()}
-                            />
+                            flexRender(
+                              h.column.columnDef.header,
+                              h.getContext(),
+                            )
                           )}
                           {headerAddon?.(h.column.id)}
                         </span>
@@ -412,7 +451,7 @@ export function DataTable<T>({
                 ? Array.from({ length: 5 }, (_, i) => (
                     <SkeletonRow
                       key={i}
-                      cols={columns.length + (leadCell ? 1 : 0)}
+                      cols={visibleColumnCount + (leadCell ? 1 : 0)}
                     />
                   ))
                 : table.getRowModel().rows.map((r, i, all) => {
@@ -440,7 +479,7 @@ export function DataTable<T>({
                               ? (e) => {
                                   if (
                                     e.target === e.currentTarget &&
-                                    e.key === "Enter"
+                                    (e.key === "Enter" || e.key === " ")
                                   ) {
                                     e.preventDefault();
                                     onRowClick(r.original);
@@ -451,7 +490,7 @@ export function DataTable<T>({
                           className={cn(
                             "border-t border-border",
                             onRowClick &&
-                              "cursor-pointer hover:bg-muted/40 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-500",
+                              "cursor-pointer hover:bg-muted/40 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
                             rowClass,
                             flash &&
                               "bg-primary-soft animate-[platform-flash_2s_ease-out_forwards] motion-reduce:animate-none",
@@ -467,7 +506,7 @@ export function DataTable<T>({
                                     isOpen ? "Hide details" : "Show details"
                                   }
                                   onClick={() => toggleRow(r.id)}
-                                  className="rounded p-0.5 text-muted-foreground hover:bg-neutral-200 hover:text-foreground"
+                                  className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
                                 >
                                   {isOpen ? (
                                     <ChevronDown className="h-3.5 w-3.5" />
@@ -483,17 +522,17 @@ export function DataTable<T>({
                               key={c.id}
                               className={cn(cellPad, "text-foreground")}
                             >
-                              <Render
-                                def={c.column.columnDef.cell}
-                                ctx={c.getContext()}
-                              />
+                              {flexRender(
+                                c.column.columnDef.cell,
+                                c.getContext(),
+                              )}
                             </td>
                           ))}
                         </tr>
                         {isOpen && (
-                          <tr data-row-detail className="bg-muted/40/60">
+                          <tr data-row-detail className="bg-muted/60">
                             <td
-                              colSpan={columns.length + 1}
+                              colSpan={visibleColumnCount + 1}
                               className="px-3 py-2 pl-10"
                             >
                               {detail}
@@ -518,10 +557,9 @@ export function DataTable<T>({
                       prev === null
                         ? 0
                         : values.findIndex(
-                            (v, j) =>
-                              String(v ?? null) !== String(prev[j] ?? null),
+                            (v, j) => groupKey([v]) !== groupKey([prev[j]]),
                           );
-                    const span = columns.length + (leadCell ? 1 : 0);
+                    const span = visibleColumnCount + (leadCell ? 1 : 0);
                     const headers: ReactNode[] = [];
                     if (first !== -1) {
                       for (let level = first; level < values.length; level++) {
@@ -539,7 +577,7 @@ export function DataTable<T>({
                         headers.push(
                           <tr
                             key={`g:${key}`}
-                            className="border-t border-border bg-muted/40/70"
+                            className="border-t border-border bg-muted/70"
                           >
                             <td
                               colSpan={span}
@@ -552,7 +590,7 @@ export function DataTable<T>({
                                 type="button"
                                 aria-expanded={open}
                                 onClick={() => toggle(key)}
-                                className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground hover:text-neutral-950"
+                                className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground hover:text-foreground"
                               >
                                 {open ? (
                                   <ChevronDown className="h-3.5 w-3.5" />
@@ -566,12 +604,12 @@ export function DataTable<T>({
                                   ? grouping.format(id, values[level])
                                   : String(values[level] ?? "(empty)")}
                                 {count !== undefined && (
-                                  <span className="rounded-full bg-neutral-200 px-1.5 text-xs text-muted-foreground">
+                                  <span className="rounded-full bg-muted px-1.5 text-xs text-muted-foreground">
                                     {count}
                                   </span>
                                 )}
                               </button>
-                              {summary && (
+                              {summary !== undefined && summary !== null && (
                                 <span
                                   data-group-summary
                                   className="ml-3 text-xs font-medium text-muted-foreground"
@@ -599,7 +637,7 @@ export function DataTable<T>({
               <tfoot
                 data-stale={dim || undefined}
                 className={cn(
-                  "sticky bottom-0 z-[1] bg-muted/40 font-medium shadow-[inset_0_1px_0_0_var(--color-neutral-200,#e5e7eb)] transition-opacity",
+                  "sticky bottom-0 z-[1] bg-muted/40 font-medium shadow-[inset_0_1px_0_0_var(--color-border)] transition-opacity",
                   dim && "opacity-60",
                 )}
               >
@@ -631,26 +669,5 @@ export function DataTable<T>({
   );
 }
 
-/** A column's header or cell. TanStack's flexRender makes a function a
- *  component type, and pages build their columns on every render: each render
- *  was a new type, so the cell remounted and lost its state (an open
- *  Autocomplete closed when the list behind it refetched). Here the function
- *  is called inside one stable component instead: same cell, same state. */
-function Render<C>({ def, ctx }: { def: unknown; ctx: C }) {
-  if (def === null || def === undefined) return null;
-  if (typeof def === "function") {
-    const proto = (def as { prototype?: { isReactComponent?: unknown } })
-      .prototype;
-    if (proto?.isReactComponent)
-      return createElement(def as ComponentType<C & object>, ctx as C & object); // a class component
-    return <>{(def as (c: C) => ReactNode)(ctx)}</>;
-  }
-  if (
-    typeof def === "object" &&
-    !isValidElement(def) &&
-    "$$typeof" in (def as object)
-  ) {
-    return createElement(def as ComponentType<C & object>, ctx as C & object); // memo / forwardRef
-  }
-  return <>{def as ReactNode}</>;
-}
+// Column renderers follow React's component rules through TanStack flexRender.
+// Keep column definitions and stateful renderer components stable (module scope or useMemo).

@@ -67,7 +67,7 @@ test("read-only tickets, internal note persistence, filtered export and audit", 
   ).toHaveValue("open");
   await page.getByRole("button", { name: "Reset", exact: true }).click();
   await page.getByRole("button", { name: "Save view", exact: true }).click();
-  await table.getByRole("button", { name: /INC-/ }).first().click();
+  await table.getByRole("link", { name: /INC-/ }).first().click();
   const dialog = page.getByRole("dialog", { name: "Ticket details" });
   await expect(dialog).toBeVisible();
   await dialog.getByRole("tab", { name: "Internal notes" }).click();
@@ -351,4 +351,95 @@ test("a read-only role can view tickets but cannot annotate, export, or administ
     await admin.dispose();
     await reader.dispose();
   }
+});
+
+test("table keyboard controls, atomic page-size changes and recovery after source totals shrink", async ({
+  page,
+}) => {
+  await login(page);
+  await page.goto("/tickets?context=review");
+  const table = page.getByRole("table", { name: "Tickets" });
+  await expect(table).toBeVisible();
+  const grip = page.getByRole("button", {
+    name: "Move column Ticket",
+    exact: true,
+  });
+  await grip.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(
+    table
+      .getByRole("columnheader")
+      .first()
+      .getByRole("button", { name: "Subject", exact: true }),
+  ).toBeVisible();
+  await page.getByText("Columns", { exact: true }).click();
+  await page
+    .getByRole("button", { name: "Move Ticket column left", exact: true })
+    .click();
+  await expect(
+    table
+      .getByRole("columnheader")
+      .first()
+      .getByRole("button", { name: "Ticket", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("checkbox", { name: "Show Priority column", exact: true })
+    .uncheck();
+  await expect(
+    table
+      .getByRole("columnheader")
+      .getByRole("button", { name: "Priority", exact: true }),
+  ).toHaveCount(0);
+  await page.getByText("Columns", { exact: true }).click();
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
+  const pager = page.getByRole("navigation", { name: "Pagination" });
+  await pager.getByRole("button", { name: "Page 3", exact: true }).click();
+  await expect(pager.getByRole("status")).toHaveText("41–48 of 48");
+  let total = 25;
+  const calls: { page: number; size: number }[] = [];
+  await page.route("**/api/ticketing/tickets**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname !== "/api/ticketing/tickets") {
+      await route.continue();
+      return;
+    }
+    const response = await route.fetch();
+    const body = await response.json();
+    const pageNumber = Number(url.searchParams.get("page") ?? 1);
+    const size = Number(url.searchParams.get("pageSize") ?? 20);
+    calls.push({ page: pageNumber, size });
+    body.data.total = total;
+    body.data.items = body.data.items.slice(
+      0,
+      Math.max(0, total - (pageNumber - 1) * size),
+    );
+    await route.fulfill({ response, json: body });
+  });
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(pager.getByRole("status")).toHaveText("21–25 of 25");
+  await expect(
+    pager.getByRole("button", { name: "Page 2", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  calls.length = 0;
+  await pager
+    .getByRole("combobox", { name: "Rows per page" })
+    .selectOption("50");
+  await expect(pager.getByRole("status")).toHaveText("1–25 of 25");
+  expect(calls).toEqual([{ page: 1, size: 50 }]);
+  await table.getByRole("link", { name: /INC-/ }).first().click();
+  await expect(
+    page.getByRole("dialog", { name: "Ticket details" }),
+  ).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("context")).toBe("review");
+  await page.keyboard.press("Escape");
+  expect(new URL(page.url()).searchParams.get("context")).toBe("review");
+  total = 10000;
+  await page.setViewportSize({ width: 360, height: 900 });
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(pager.getByRole("status")).toHaveText("1–50 of 10000");
+  const width = await page.evaluate(() => ({
+    document: document.documentElement.scrollWidth,
+    viewport: innerWidth,
+  }));
+  expect(width.document).toBeLessThanOrEqual(width.viewport + 1);
 });

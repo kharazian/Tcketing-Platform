@@ -89,8 +89,10 @@ export function isTicketQuery(value: unknown): value is TicketQuery {
     [10, 20, 50, 100].includes(q.pageSize!) &&
     typeof q.search === "string" &&
     q.search.length <= 200 &&
-    (q.status === "" || Object.hasOwn(statusLabels, q.status!)) &&
-    (q.priority === "" || Object.hasOwn(priorityLabels, q.priority!)) &&
+    typeof q.status === "string" &&
+    (q.status === "" || Object.hasOwn(statusLabels, q.status)) &&
+    typeof q.priority === "string" &&
+    (q.priority === "" || Object.hasOwn(priorityLabels, q.priority)) &&
     [
       "number",
       "subject",

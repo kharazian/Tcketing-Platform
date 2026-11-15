@@ -3,12 +3,14 @@
 // confirm dialog: React bubbles it through the row), or the end of selecting text to copy. Cells
 // never need to stop the event themselves.
 const INTERACTIVE =
-  'a[href],button,input,select,textarea,label,summary,[role="button"],[role="link"],[role="checkbox"],[role="menuitem"],[role="switch"],[role="tab"],[data-no-row-click]';
+  'a[href],button,input,select,textarea,label,summary,[role="button"],[role="link"],[role="checkbox"],[role="menuitem"],[role="switch"],[role="tab"],[role="textbox"],[role="combobox"],[role="slider"],[role="spinbutton"],[contenteditable]:not([contenteditable="false"]),[data-no-row-click]';
 
 export function clickOpensRow(e: {
   target: EventTarget;
   currentTarget: Element;
+  defaultPrevented?: boolean;
 }): boolean {
+  if (e.defaultPrevented) return false;
   const target = e.target as Element;
   if (!(target instanceof Element) || !e.currentTarget.contains(target))
     return false;

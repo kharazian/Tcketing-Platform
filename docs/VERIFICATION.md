@@ -33,3 +33,11 @@ Only the synthetic Demo ticket provider is implemented. Oracle version/schema/cr
 The real source must define row/field access and accurate status, due-date and resolution-event mappings. Current seven-day reporting explicitly groups resolved/closed records by last update and does not claim a true resolution-event history.
 
 The inherited backup feature validates restore plans rather than executing restoration. Multilingual PDF, MFA, preserved page tabs, advanced named-view persistence, production proxy/storage/scanning/SMTP/SSO and real backup/restore drills remain separate work. See FOUNDATION_PLAN.md for feature-by-feature status.
+
+## DataTable and ticket-query review
+
+- Frontend: 236 tests across 58 files passed; production build and dashboard bundle budget passed (26.83 KiB gzip / 32 KiB).
+- Five ticketing Chromium acceptance tests passed, including keyboard column reordering, column visibility, page-size changes issuing one request, recovery when totals shrink, preserved detail URL parameters and a 10,000-record pager without document overflow at 360px. The inherited dashboard lifecycle was not rerun during this review.
+- Added regression coverage for React cell lifecycle, grouped header spans and sorting semantics, null versus literal-null grouping, zero summaries, embedded controls and editable rows, IME search, pagination inside forms, viewport fit after scrolling and reduced-motion scrolling.
+- Ticket cache keys and retained-page placeholders are partitioned by user and workspace. A QueryClient observer regression confirms previous-page data is retained within a scope and cleared when switching users.
+- Backend code was unchanged in this review; the backend results above belong to the foundation verification.

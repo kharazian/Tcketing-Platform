@@ -14,6 +14,8 @@ describe("Ticket query boundary", () => {
     expect(isTicketQuery(defaultTicketQuery)).toBe(true);
     for (const invalid of [
       null,
+      { ...defaultTicketQuery, status: { toString: 42 } },
+      { ...defaultTicketQuery, priority: null },
       {},
       { ...defaultTicketQuery, page: -1 },
       { ...defaultTicketQuery, pageSize: 500 },

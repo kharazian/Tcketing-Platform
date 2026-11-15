@@ -1,3 +1,4 @@
+import { useTicketQueryKeys } from "../useTicketQueryKeys";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
@@ -21,12 +22,13 @@ import { SourceNotice } from "../components/SourceNotice";
 import { TicketStatus, formatTicketDate } from "../components/TicketStatus";
 import { defaultTicketQuery, statusLabels } from "../types";
 export function TicketDashboard() {
+  const keys = useTicketQueryKeys();
   const summary = useQuery({
-    queryKey: ["tickets", "summary"],
+    queryKey: keys.summary(),
     queryFn: ({ signal }) => ticketingApi.summary({}, signal),
   });
   const recent = useQuery({
-    queryKey: ["tickets", "recent"],
+    queryKey: keys.recent(),
     queryFn: ({ signal }) =>
       ticketingApi.list({ ...defaultTicketQuery, pageSize: 5 }, signal),
   });

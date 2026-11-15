@@ -1,3 +1,4 @@
+import { useTicketQueryKeys } from "../useTicketQueryKeys";
 import { useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -27,16 +28,17 @@ export function TicketDetailSheet({
   );
 }
 function TicketDetail({ id }: { id: string }) {
+  const keys = useTicketQueryKeys();
   const { user } = useAuth();
   const client = useQueryClient();
   const [body, setBody] = useState("");
   const [tab, setTab] = useState("overview");
   const detail = useQuery({
-    queryKey: ["tickets", "detail", id],
+    queryKey: keys.detail(id),
     queryFn: ({ signal }) => ticketingApi.detail(id, signal),
   });
   const notes = useQuery({
-    queryKey: ["ticket-notes", id],
+    queryKey: keys.notes(id),
     queryFn: () => ticketingApi.notes(id),
     enabled: tab === "notes",
   });
@@ -44,7 +46,7 @@ function TicketDetail({ id }: { id: string }) {
     mutationFn: () => ticketingApi.addNote(id, body),
     onSuccess: () => {
       setBody("");
-      void client.invalidateQueries({ queryKey: ["ticket-notes", id] });
+      void client.invalidateQueries({ queryKey: keys.notes(id) });
     },
   });
   if (detail.isPending) return <p role="status">Loading ticket…</p>;

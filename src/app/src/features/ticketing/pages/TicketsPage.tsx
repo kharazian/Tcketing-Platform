@@ -1,17 +1,13 @@
-import { useMemo, useState } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import {
-  Download,
-  RotateCcw,
-  Save,
-  SlidersHorizontal,
-  Ticket as TicketIcon,
-} from "lucide-react";
+import { keepScopedTicketPage } from "../queryKeys";
+import { ticketColumns as columns } from "../components/ticketColumns";
+import { ColumnChooser } from "../../../components/shared/ColumnChooser";
+import { moveColumnBefore } from "../../../components/shared/columnLayout";
+import { useTicketQueryKeys } from "../useTicketQueryKeys";
+import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Download, RotateCcw, Save, Ticket as TicketIcon } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
-import {
-  DataTable,
-  type ColumnDef,
-} from "../../../components/shared/sales/primitives/DataTable";
+import { DataTable } from "../../../components/shared/DataTable";
 import { Pagination } from "../../../components/shared/Pagination";
 import { useSavedView } from "../../../components/shared/useSavedView";
 import { Button } from "../../../components/ui/Button";
@@ -33,6 +29,7 @@ import {
   formatTicketDate,
 } from "../components/TicketStatus";
 export function TicketsPage() {
+  const keys = useTicketQueryKeys();
   const { user } = useAuth();
   const view = useSavedView(
     `ticketing.view.v1.${user?.id ?? "anonymous"}`,
@@ -47,65 +44,17 @@ export function TicketsPage() {
   const patch = (value: Partial<typeof query>) =>
     setQuery((current) => ({ ...current, ...value, page: value.page ?? 1 }));
   const result = useQuery({
-    queryKey: ["tickets", "list", query],
+    queryKey: keys.list(query),
     queryFn: ({ signal }) => ticketingApi.list(query, signal),
-    placeholderData: keepPreviousData,
+    placeholderData: (data, previousQuery) =>
+      keepScopedTicketPage(data, previousQuery, keys.root),
   });
-  const selected = (ticket: Ticket) => setParams({ ticket: ticket.id });
-  const columns = useMemo<ColumnDef<Ticket, unknown>[]>(
-    () => [
-      {
-        id: "number",
-        header: "Ticket",
-        accessorKey: "number",
-        cell: (info) => (
-          <button
-            className="font-bold text-primary hover:underline focus-visible:ring-2 focus-visible:ring-primary"
-            onClick={() => selected(info.row.original)}
-          >
-            {info.row.original.number}
-          </button>
-        ),
-      },
-      {
-        id: "subject",
-        header: "Subject",
-        accessorKey: "subject",
-        cell: (info) => (
-          <div className="min-w-56">
-            <p className="font-semibold">{info.row.original.subject}</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {info.row.original.category}
-            </p>
-          </div>
-        ),
-      },
-      {
-        id: "status",
-        header: "Status",
-        cell: (info) => <TicketStatus status={info.row.original.status} />,
-      },
-      {
-        id: "priority",
-        header: "Priority",
-        cell: (info) => (
-          <TicketPriority priority={info.row.original.priority} />
-        ),
-      },
-      { id: "requester", header: "Requester", accessorKey: "requester" },
-      {
-        id: "assignee",
-        header: "Assigned to",
-        cell: (info) => info.row.original.assignee ?? "Unassigned",
-      },
-      {
-        id: "updatedAt",
-        header: "Updated",
-        cell: (info) => formatTicketDate(info.row.original.updatedAt),
-      },
-    ],
-    [],
-  );
+  const selected = (ticket: Ticket) =>
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      next.set("ticket", ticket.id);
+      return next;
+    });
   const [hidden, setHidden] = useState<string[]>([]);
   const [columnOrder, setColumnOrder] = useState(columns.map((c) => c.id!));
   const visibleColumns = columnOrder
@@ -125,6 +74,18 @@ export function TicketsPage() {
   };
   const page = result.data?.data;
   const maxPage = Math.max(1, Math.ceil((page?.total ?? 0) / query.pageSize));
+  useEffect(() => {
+    if (
+      !result.isPlaceholderData &&
+      page?.page === query.page &&
+      page.pageSize === query.pageSize &&
+      query.page > maxPage
+    ) {
+      setQuery((current) => ({ ...current, page: maxPage }));
+    }
+  }, [page, query.page, query.pageSize, maxPage, result.isPlaceholderData]);
+  const moveColumn = (id: string, beforeId: string | null) =>
+    setColumnOrder((current) => moveColumnBefore(current, id, beforeId));
   return (
     <div className="grid min-w-0 gap-6">
       <PageHeader
@@ -209,40 +170,28 @@ export function TicketsPage() {
           onClick={() => {
             setQuery(defaultTicketQuery);
             setHidden([]);
+            setColumnOrder(columns.map((column) => column.id!));
             setFeedback("Filters reset.");
           }}
         >
           Reset
         </Button>
-        <details className="relative">
-          <summary className="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-border px-3 text-sm font-bold">
-            <SlidersHorizontal className="size-4" />
-            Columns
-          </summary>
-          <div className="absolute right-0 z-20 mt-2 min-w-48 rounded-xl border border-border bg-card p-3 shadow-soft">
-            {columns.map((column) => (
-              <label
-                key={column.id}
-                className="flex min-h-9 items-center gap-2 text-sm"
-              >
-                <input
-                  type="checkbox"
-                  aria-label={`Show ${String(column.header)} column`}
-                  disabled={column.id === "number"}
-                  checked={!hidden.includes(column.id!)}
-                  onChange={(event) =>
-                    setHidden((current) =>
-                      event.target.checked
-                        ? current.filter((id) => id !== column.id)
-                        : [...current, column.id!],
-                    )
-                  }
-                />
-                {String(column.header)}
-              </label>
-            ))}
-          </div>
-        </details>
+        <ColumnChooser
+          columns={columnOrder.map((id) => ({
+            id,
+            label: String(columns.find((column) => column.id === id)!.header),
+            hideable: id !== "number",
+          }))}
+          hidden={hidden}
+          onVisibilityChange={(id, visible) =>
+            setHidden((current) =>
+              visible
+                ? current.filter((key) => key !== id)
+                : [...new Set([...current, id])],
+            )
+          }
+          onMove={moveColumn}
+        />
       </section>
       {feedback && (
         <p role="status" className="text-sm font-semibold text-primary">
@@ -276,6 +225,8 @@ export function TicketsPage() {
           }
           search={{
             value: query.search,
+            ariaLabel: "Search tickets",
+            maxLength: 200,
             onSubmit: (search) => patch({ search }),
           }}
           pagination={{
@@ -285,14 +236,7 @@ export function TicketsPage() {
             onPageChange: (page) => patch({ page }),
             onPageSizeChange: (pageSize) => patch({ pageSize }),
           }}
-          onColumnMove={(id, beforeId) =>
-            setColumnOrder((current) => {
-              const next = current.filter((key) => key !== id);
-              const index = beforeId ? next.indexOf(beforeId) : next.length;
-              next.splice(index < 0 ? next.length : index, 0, id);
-              return next;
-            })
-          }
+          onColumnMove={moveColumn}
         />
       </div>
       <div className="grid gap-3 md:hidden">
@@ -365,7 +309,16 @@ export function TicketsPage() {
         <TicketIcon className="size-4" />
         Ticket updates in the legacy system are disabled in phase one.
       </p>
-      <TicketDetailSheet id={id} onClose={() => setParams({})} />
+      <TicketDetailSheet
+        id={id}
+        onClose={() =>
+          setParams((current) => {
+            const next = new URLSearchParams(current);
+            next.delete("ticket");
+            return next;
+          })
+        }
+      />
     </div>
   );
 }
