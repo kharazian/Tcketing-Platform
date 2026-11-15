@@ -41,3 +41,11 @@ The inherited backup feature validates restore plans rather than executing resto
 - Added regression coverage for React cell lifecycle, grouped header spans and sorting semantics, null versus literal-null grouping, zero summaries, embedded controls and editable rows, IME search, pagination inside forms, viewport fit after scrolling and reduced-motion scrolling.
 - Ticket cache keys and retained-page placeholders are partitioned by user and workspace. A QueryClient observer regression confirms previous-page data is retained within a scope and cleared when switching users.
 - Backend code was unchanged in this review; the backend results above belong to the foundation verification.
+
+## UniOps action and refresh review
+
+- Frontend: 247 tests across 61 files passed; production TypeScript/Vite build passed.
+- Six ticketing Chromium acceptance tests passed. The new flow covers refresh differences and no-change feedback, source failure and retry, automatic interval selection, same-tick duplicate export clicks, failed export and successful download retry, and no list refetch caused by download. Existing responsive/dark/access-control/paging flows also passed.
+- Hook regressions cover duplicate suppression, scoped completion feedback, temporary row highlights, automatic polling while visible, hidden-tab suspension/resume, cleanup on unmount, and turning polling off during an in-flight tick.
+- Shared action regressions cover synchronous/asynchronous failure recovery, form-submission isolation, busy state and denied-action presentation. Row comparisons distinguish current-page changes from total-only changes.
+- Original UniOps and OBP source was not modified. No backend implementation or database schema changed; CSV retains the existing audited server authorization, UTF-8 BOM, formula escaping and 10,000-record limit.

@@ -443,3 +443,95 @@ test("table keyboard controls, atomic page-size changes and recovery after sourc
   }));
   expect(width.document).toBeLessThanOrEqual(width.viewport + 1);
 });
+
+test("shared refresh feedback, automatic interval and guarded CSV retry", async ({
+  page,
+}) => {
+  await login(page);
+  await page.goto("/tickets");
+  const table = page.getByRole("table", { name: "Tickets" });
+  await expect(table).toBeVisible();
+  const interval = page.getByRole("combobox", { name: "Auto-refresh" });
+  await expect(interval).toHaveValue("0");
+  await interval.selectOption("30");
+  await expect(interval).toHaveValue("30");
+  await interval.selectOption("0");
+  let listCalls = 0;
+  let failRefresh = false;
+  await page.route("**/api/ticketing/tickets?**", async (route) => {
+    listCalls++;
+    if (failRefresh) {
+      await route.fulfill({
+        status: 503,
+        json: { detail: "Source temporarily unavailable" },
+      });
+      return;
+    }
+    const response = await route.fetch();
+    const body = await response.json();
+    body.data.items[0].subject = "Refresh review: updated subject";
+    await route.fulfill({ response, json: body });
+  });
+  const refresh = page.getByRole("button", { name: "Refresh", exact: true });
+  await refresh.click();
+  await expect(
+    table.getByText("Refresh review: updated subject"),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: "1 updated" }),
+  ).toBeVisible();
+  await expect(refresh).toBeEnabled();
+  await refresh.click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Up to date: no changes" }),
+  ).toBeVisible();
+  failRefresh = true;
+  await refresh.click();
+  await expect(
+    page
+      .getByRole("alert")
+      .filter({ hasText: "Refresh failed: Source temporarily unavailable" }),
+  ).toBeVisible();
+  await expect(refresh).toBeEnabled();
+  failRefresh = false;
+  await refresh.click();
+  await expect(table).toBeVisible();
+  await expect(refresh).toBeEnabled();
+
+  let exportCalls = 0;
+  await page.route("**/api/ticketing/export.csv?**", async (route) => {
+    exportCalls++;
+    if (exportCalls === 1) {
+      await route.fulfill({
+        status: 403,
+        json: { detail: "Export permission was removed" },
+      });
+    } else {
+      await route.continue();
+    }
+  });
+  const exportButton = page.getByRole("button", {
+    name: "Export CSV",
+    exact: true,
+  });
+  await exportButton.evaluate((button: HTMLButtonElement) => {
+    button.click();
+    button.click();
+  });
+  await expect(
+    page
+      .getByRole("alert")
+      .filter({ hasText: "Export failed: Export permission was removed" }),
+  ).toBeVisible();
+  expect(exportCalls).toBe(1);
+  await expect(exportButton).toBeEnabled();
+  const beforeExport = listCalls;
+  const downloaded = page.waitForEvent("download");
+  await exportButton.click();
+  expect((await downloaded).suggestedFilename()).toBe("tickets.csv");
+  await expect(
+    page.getByRole("status").filter({ hasText: "CSV exported." }),
+  ).toBeVisible();
+  expect(exportCalls).toBe(2);
+  expect(listCalls).toBe(beforeExport);
+});

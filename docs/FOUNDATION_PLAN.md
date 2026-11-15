@@ -73,3 +73,9 @@ Feature pages import the public `components/shared/DataTable` facade. Column def
 The table supports keyboard column movement, manual server paging/sorting, grouped header spans, expandable rows and semantic theme tokens. Pagination remains available for empty results. Ticket pages reset paging atomically on size/filter changes and recover after fresh server totals shrink. Ticket query keys include user and workspace; retained-page placeholders must match that scope.
 
 The table implementation still contains rendering, grouping and layout in one large file. Extract those responsibilities when extending the table next; current bounded server pages do not establish a need for virtualization.
+
+## Shared action and refresh controls
+
+ActionButton is the asynchronous operation wrapper over the existing themed Button: same-tick duplicate prevention, busy state, success/error feedback and hide/disable permission presentation. Server permissions remain authoritative. DownloadButton composes it with download-specific presentation and never invalidates list queries. RefreshControl composes manual refresh with a native keyboard-accessible Off / 30s / 1m / 5m interval selector.
+
+useRefresh serializes manual and automatic refresh, pauses automatic work in hidden/offline tabs, cleans up scheduling on interval change/unmount, and discards completion feedback after query scope changes. Ticket lists compare current-page rows and totals, show last-successful-fetch time, and briefly highlight added/updated rows. The export action uses current filters for all matching pages with the existing server limit of 10,000 records. CSV is the implemented ticket export format; XLSX/PDF are not implied by the shared button.
