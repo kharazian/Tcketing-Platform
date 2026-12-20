@@ -77,3 +77,16 @@ Verification:
 - Fresh local-browser inspection found no page runtime errors and no document horizontal overflow at 360px. Report cards adapt to their container, so desktop pages can show adjacent charts while the narrower sheet/mobile layouts stack them. Selecting a ticket collapses the picker, with a clear option to choose another.
 
 The source currently supplies synthetic Demo history only. No real legacy assignment history, Oracle connection, working-hours/SLA calculation, actual work effort or organizational-unit hierarchy is claimed. Unknown history is never counted as unassigned ownership. Open intervals are measured at the displayed/exported as-of timestamp.
+
+## Rich ticket interface and support-group terminology — 2026-12-20
+
+The user confirmed support group and requested interface work. The existing ticket sheet now provides a wider, responsive context workspace with a source summary, current assignee, last recorded ownership group, source dates/metadata, comments and combined activity alongside the ownership charts. [TICKET_INTERFACE.md](TICKET_INTERFACE.md) documents the presentation and draft boundaries. No backend files, migrations, ownership calculations or source operations changed in this pass.
+
+Verification completed:
+
+- Production TypeScript/Vite build passed; **28 API tests** and **267 frontend tests** across 66 frontend files passed. Five added view-model cases cover sample/comment provenance, group-vs-person transitions, gaps/reopening, duplicate snapshots, stable identities, missing history and source due-date presentation.
+- All **16 active Chromium acceptance tests passed in one run** against an isolated database and ports 5094/5184, with no source edits during that run. The two added browser flows check the wide context view, clipboard copy, draft retention across tabs, explicit discard/keep-editing, failed-comment recovery, synchronous duplicate-submit prevention, search, comment propagation into Overview/Activity, group filters, unavailable history, mobile width and dark rendering.
+- Existing ticket/note persistence, read-only permissions, Sales table, refresh, charts/export, account and core layout tests passed with the updated Comments/group labels.
+- Independent local-browser inspection found no runtime page errors, a 1152px detail workspace at 1440px desktop width, and no horizontal document overflow at 360px. Draft preservation and nested confirmation were also exercised manually without posting a comment to the normal development database.
+
+Comments remain genuine platform records, with the existing 4,000-character and latest-100 API bounds. The interface explicitly states that source-system comments are not connected. Demo assignment activity keeps its sample label and is distinguishable from internal comments. Drafts are session-memory only; sheet close/Escape and full unload are protected, not every possible router navigation.

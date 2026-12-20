@@ -52,3 +52,7 @@ Tickets compose the shared Sales-style DataTable, controlled Radix toolbar popov
 ## Ownership reporting
 
 The shared per-ticket report appears in the detail sheet and the report explorer. An independent calculation service reads validated source snapshots and explicit coverage; it handles repeat ownership, waiting, resolved/reopened periods, calendar instants and unknown intervals without consulting platform audit as legacy history. Personal and support-team totals represent the same clock. Additive SQLite migration 2 stores only labeled, persistent Demo-history fixtures; no source ticket write operation or organization management is introduced. See [TICKET_OWNERSHIP_REPORTS.md](TICKET_OWNERSHIP_REPORTS.md).
+
+## Ticket context interface
+
+Support group is the confirmed secondary ownership axis. The richer detail workspace composes source context, internal comments, filtered activity and ownership reports in the existing sheet. Generic wide-sheet and copy controls, reusable comment/activity/overview components and a pure activity view model keep this frontend-focused change separate from backend source contracts. Group labels come from recorded ownership intervals; source comments remain explicitly unconnected. See [TICKET_INTERFACE.md](TICKET_INTERFACE.md).

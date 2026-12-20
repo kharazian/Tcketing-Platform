@@ -19,7 +19,7 @@ export function OwnershipReportExplorer() {
     <div className="grid min-w-0 gap-5">
       <div>
         <h2 className="text-xl font-bold">
-          Time held by person and support team
+          Time held by person and support group
         </h2>
         <p className="mt-2 text-sm text-muted-foreground">
           Search for a ticket, then select its row to review the assignment

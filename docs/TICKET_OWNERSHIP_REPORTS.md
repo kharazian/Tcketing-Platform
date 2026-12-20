@@ -2,7 +2,7 @@
 
 Available in **Ticket details → Ownership & time** and **Ticket reports → Ownership time**. Select/search any ticket through the paged Sales-style picker. Both locations reuse the same report component: proportional timeline, time by person/team, waiting time, repeat visits, detailed chronological intervals, refresh and permission-controlled CSV.
 
-The current secondary axis is **support team**. This adds labels from source history, not an organization-management module. The user has not yet confirmed whether an organizational unit is also needed.
+The user confirmed that the secondary axis is **support group**. It displays labels from source history, without an organization-management module. The existing technical `team` reference carries this group ID/label; the UI now consistently calls it a group.
 
 ## Meaning of time
 

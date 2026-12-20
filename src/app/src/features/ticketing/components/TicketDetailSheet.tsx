@@ -1,13 +1,37 @@
-import { TicketOwnershipReport } from "./TicketOwnershipReport";
-import { useTicketQueryKeys } from "../useTicketQueryKeys";
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  AlertCircle,
+  BarChart3,
+  CalendarClock,
+  FileText,
+  History,
+  Layers3,
+  LockKeyhole,
+  MessageSquare,
+  RefreshCw,
+  UserRound,
+} from "lucide-react";
 import { Sheet } from "../../../components/ui/Sheet";
+import { Modal } from "../../../components/ui/Modal";
 import { Button } from "../../../components/ui/Button";
+import { CopyButton } from "../../../components/shared/CopyButton";
+import { useLocalization } from "../../../context/LocalizationContext";
 import { useAuth } from "../../../context/AuthContext";
 import { ticketingApi } from "../api";
-import { TicketPriority, TicketStatus, formatTicketDate } from "./TicketStatus";
+import { useTicketQueryKeys } from "../useTicketQueryKeys";
+import {
+  lastRecordedAssignment,
+  ticketActivity,
+  ticketDueState,
+} from "../ticketActivity";
+import type { TicketNote } from "../types";
+import { TicketPriority, TicketStatus } from "./TicketStatus";
+import { TicketOwnershipReport } from "./TicketOwnershipReport";
+import { TicketComments } from "./TicketComments";
+import { TicketActivity } from "./TicketActivity";
+import { TicketFacts, TicketOverview } from "./TicketOverview";
 export function TicketDetailSheet({
   id,
   onClose,
@@ -15,25 +39,102 @@ export function TicketDetailSheet({
   id: string | null;
   onClose: () => void;
 }) {
+  return <TicketSession key={id ?? "closed"} id={id} onClose={onClose} />;
+}
+function TicketSession({
+  id,
+  onClose,
+}: {
+  id: string | null;
+  onClose: () => void;
+}) {
+  const [draft, setDraft] = useState(""),
+    [saving, setSaving] = useState(false),
+    [discard, setDiscard] = useState(false);
+  useEffect(() => {
+    if (!draft.trim()) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [draft]);
+  const close = () => {
+    if (saving) return;
+    if (draft.trim()) {
+      setDiscard(true);
+      return;
+    }
+    onClose();
+  };
   return (
-    <Sheet
-      open={id !== null}
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-      title="Ticket details"
-      description="Source data is read-only. Internal notes stay in this application."
-    >
-      {id && <TicketDetail key={id} id={id} />}
-    </Sheet>
+    <>
+      <Sheet
+        wide
+        open={id !== null}
+        onOpenChange={(open) => {
+          if (!open) close();
+        }}
+        title="Ticket details"
+        description="Request context, comments and assignment history."
+      >
+        {id && (
+          <TicketWorkspace
+            id={id}
+            draft={draft}
+            setDraft={setDraft}
+            onSaving={setSaving}
+          />
+        )}
+      </Sheet>
+      <Modal
+        open={discard}
+        title="Discard unsaved comment?"
+        description="Your comment has not been posted. Keep editing to preserve it, or discard it and close this ticket."
+        onClose={() => setDiscard(false)}
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setDiscard(false)}>
+              Keep editing
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                setDraft("");
+                setDiscard(false);
+                onClose();
+              }}
+            >
+              Discard comment
+            </Button>
+          </>
+        }
+      >
+        The posted comments and ticket data will remain available.
+      </Modal>
+    </>
   );
 }
-function TicketDetail({ id }: { id: string }) {
-  const keys = useTicketQueryKeys();
-  const { user } = useAuth();
-  const client = useQueryClient();
-  const [body, setBody] = useState("");
-  const [tab, setTab] = useState("overview");
+function TicketWorkspace({
+  id,
+  draft,
+  setDraft,
+  onSaving,
+}: {
+  id: string;
+  draft: string;
+  setDraft: (value: string) => void;
+  onSaving: (value: boolean) => void;
+}) {
+  const keys = useTicketQueryKeys(),
+    { user } = useAuth(),
+    { formatDateTime } = useLocalization(),
+    client = useQueryClient();
+  const [tab, setTab] = useState("overview"),
+    [refreshing, setRefreshing] = useState(false),
+    [feedback, setFeedback] = useState("");
+  const submission = useRef(false);
   const detail = useQuery({
     queryKey: keys.detail(id),
     queryFn: ({ signal }) => ticketingApi.detail(id, signal),
@@ -41,146 +142,292 @@ function TicketDetail({ id }: { id: string }) {
   const notes = useQuery({
     queryKey: keys.notes(id),
     queryFn: () => ticketingApi.notes(id),
-    enabled: tab === "notes",
+  });
+  const ownership = useQuery({
+    queryKey: keys.ownership(id),
+    queryFn: ({ signal }) => ticketingApi.ownership(id, signal),
+  });
+  const source = useQuery({
+    queryKey: keys.source(),
+    queryFn: ticketingApi.source,
   });
   const save = useMutation({
-    mutationFn: () => ticketingApi.addNote(id, body),
-    onSuccess: () => {
-      setBody("");
+    mutationFn: (body: string) => ticketingApi.addNote(id, body),
+    onMutate: () => onSaving(true),
+    onSuccess: (note) => {
+      setDraft("");
+      client.setQueryData<TicketNote[]>(keys.notes(id), (current) =>
+        [note, ...(current ?? []).filter((n) => n.id !== note.id)].slice(
+          0,
+          100,
+        ),
+      );
       void client.invalidateQueries({ queryKey: keys.notes(id) });
+      setFeedback("Comment posted.");
+    },
+    onSettled: () => {
+      submission.current = false;
+      onSaving(false);
     },
   });
-  if (detail.isPending) return <p role="status">Loading ticket…</p>;
-  if (detail.error) return <p role="alert">{detail.error.message}</p>;
-  const ticket = detail.data;
+  const comments = useMemo(
+    () =>
+      [...(notes.data ?? [])].sort(
+        (a, b) =>
+          Date.parse(b.createdAt) - Date.parse(a.createdAt) ||
+          a.id.localeCompare(b.id),
+      ),
+    [notes.data],
+  );
+  const activity = useMemo(
+    () =>
+      detail.data ? ticketActivity(detail.data, ownership.data, comments) : [],
+    [detail.data, ownership.data, comments],
+  );
+  if (detail.isPending)
+    return (
+      <p role="status" className="p-6 text-sm text-muted-foreground">
+        Loading ticket…
+      </p>
+    );
+  if (detail.error)
+    return (
+      <div
+        role="alert"
+        className="rounded-lg border border-danger/30 bg-danger/5 p-4 text-sm"
+      >
+        <p>{detail.error.message}</p>
+        <Button
+          size="sm"
+          variant="outline"
+          className="mt-3"
+          onClick={() => void detail.refetch()}
+        >
+          Retry ticket
+        </Button>
+      </div>
+    );
+  const ticket = detail.data,
+    last = lastRecordedAssignment(ownership.data),
+    due = ticketDueState(ticket);
+  const refresh = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    setFeedback("");
+    try {
+      const result = await Promise.allSettled([
+        detail.refetch(),
+        notes.refetch(),
+        ownership.refetch(),
+      ]);
+      setFeedback(
+        result.some((r) => r.status === "rejected" || r.value.isError)
+          ? "Some ticket information could not be refreshed."
+          : "Ticket refreshed.",
+      );
+    } finally {
+      setRefreshing(false);
+    }
+  };
   return (
-    <div className="space-y-6">
-      <div>
-        <p className="text-xs font-bold tracking-wide text-primary">
-          {ticket.number}
-        </p>
-        <h2 className="mt-2 text-2xl font-bold leading-tight">
+    <div className="@container min-w-0 space-y-5">
+      <header className="min-w-0 rounded-xl border border-border bg-gradient-to-br from-primary/5 via-card to-card p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-1">
+            <span className="break-all text-sm font-bold tracking-wide text-primary">
+              {ticket.number}
+            </span>
+            <CopyButton value={ticket.number} label="Copy ticket number" />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-1 text-[10px] text-muted-foreground">
+              <LockKeyhole aria-hidden className="size-3" />
+              Read-only source
+            </span>
+            {(source.data?.isDemo || ownership.data?.isDemo) && (
+              <span className="rounded-full bg-primary/8 px-2 py-1 text-[10px] text-primary">
+                Demo records
+              </span>
+            )}
+            <Button
+              size="sm"
+              variant="outline"
+              aria-label="Refresh ticket"
+              disabled={refreshing || save.isPending}
+              onClick={() => void refresh()}
+            >
+              <RefreshCw
+                aria-hidden
+                className={`size-3.5 ${refreshing ? "animate-spin" : ""}`}
+              />
+              Refresh
+            </Button>
+          </div>
+        </div>
+        <h2 className="mt-3 break-words text-2xl font-semibold leading-tight sm:text-3xl">
           {ticket.subject}
         </h2>
-        <div className="mt-4 flex gap-2">
+        <div className="mt-4 flex flex-wrap items-center gap-2">
           <TicketStatus status={ticket.status} />
           <TicketPriority priority={ticket.priority} />
+          <span className="rounded-full border border-border bg-card px-2.5 py-1 text-[10px] text-muted-foreground">
+            {ticket.category}
+          </span>
+          {due === "overdue" && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-danger/10 px-2.5 py-1 text-[10px] font-semibold text-danger">
+              <AlertCircle aria-hidden className="size-3" />
+              Past source due date
+            </span>
+          )}
         </div>
+      </header>
+      <div className="grid min-w-0 grid-cols-2 gap-3 @3xl:grid-cols-4">
+        {[
+          { label: "Requester", value: ticket.requester, Icon: UserRound },
+          {
+            label: "Assigned person",
+            value: ticket.assignee ?? "Unassigned",
+            Icon: UserRound,
+          },
+          {
+            label: "Last recorded group",
+            value:
+              last?.team?.name ??
+              (ownership.isPending
+                ? "Loading…"
+                : ownership.error || ownership.data?.available === false
+                  ? "History unavailable"
+                  : "No group recorded"),
+            Icon: Layers3,
+          },
+          {
+            label: "Due date",
+            value: ticket.dueAt ? formatDateTime(ticket.dueAt) : "No due date",
+            Icon: CalendarClock,
+          },
+        ].map((item) => (
+          <div
+            key={item.label}
+            className="min-w-0 rounded-xl border border-border bg-card p-3"
+          >
+            <p className="flex items-center gap-1.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+              <item.Icon aria-hidden className="size-3 shrink-0" />
+              {item.label}
+            </p>
+            <p className="mt-2 break-words text-xs font-semibold leading-5">
+              {item.value}
+            </p>
+            {item.label === "Last recorded group" && ownership.data?.isDemo && (
+              <span className="mt-1 block text-[9px] text-muted-foreground">
+                From sample history
+              </span>
+            )}
+          </div>
+        ))}
       </div>
+      <p
+        role="status"
+        className={feedback ? "text-xs text-primary" : "sr-only"}
+      >
+        {feedback}
+      </p>
       <Tabs.Root value={tab} onValueChange={setTab}>
         <Tabs.List
-          className="mb-5 flex flex-wrap gap-1 border-b border-border"
           aria-label="Ticket sections"
+          className="sticky top-0 z-10 mb-5 flex max-w-full flex-wrap gap-1 rounded-xl border border-border bg-card p-1 shadow-sm"
         >
           {[
-            ["overview", "Overview"],
-            ["notes", "Internal notes"],
-            ["ownership", "Ownership & time"],
-          ].map(([value, label]) => (
+            {
+              value: "overview",
+              label: "Overview",
+              Icon: FileText,
+              count: null,
+            },
+            {
+              value: "notes",
+              label: "Comments",
+              Icon: MessageSquare,
+              count: notes.data ? comments.length : null,
+            },
+            {
+              value: "activity",
+              label: "Activity",
+              Icon: History,
+              count: null,
+            },
+            {
+              value: "ownership",
+              label: "Ownership & time",
+              Icon: BarChart3,
+              count: null,
+            },
+          ].map((item) => (
             <Tabs.Trigger
-              key={value}
-              value={value}
-              className="border-b-2 border-transparent px-3 py-3 text-sm font-bold text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary data-[state=active]:border-primary data-[state=active]:text-primary"
+              key={item.value}
+              value={item.value}
+              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
             >
-              {label}
+              <item.Icon aria-hidden className="size-3.5 shrink-0" />
+              {item.label}
+              {item.count !== null && (
+                <span
+                  aria-hidden
+                  className="rounded bg-muted px-1.5 py-0.5 text-[9px] tabular-nums"
+                >
+                  {item.count}
+                </span>
+              )}
             </Tabs.Trigger>
           ))}
         </Tabs.List>
-        <Tabs.Content value="overview" className="space-y-6 outline-none">
-          <dl className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-            {[
-              ["Requester", ticket.requester],
-              ["Assigned to", ticket.assignee ?? "Unassigned"],
-              ["Category", ticket.category],
-              ["Created", formatTicketDate(ticket.createdAt)],
-              ["Last updated", formatTicketDate(ticket.updatedAt)],
-              ["Due date", formatTicketDate(ticket.dueAt)],
-            ].map(([label, value]) => (
-              <div key={label}>
-                <dt className="text-xs font-bold text-muted-foreground">
-                  {label}
-                </dt>
-                <dd className="mt-1 text-sm font-semibold">{value}</dd>
-              </div>
-            ))}
-          </dl>
-          <section className="rounded-xl border border-border bg-muted/35 p-4">
-            <h3 className="font-bold">Description</h3>
-            <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-muted-foreground">
-              {ticket.description}
-            </p>
-          </section>
+        <Tabs.Content value="overview" className="min-w-0 outline-none">
+          <TicketOverview
+            ticket={ticket}
+            ownership={ownership.data}
+            comments={comments}
+            commentsLoading={notes.isPending}
+            commentsError={notes.error?.message}
+            activity={activity}
+            onComments={() => setTab("notes")}
+            onActivity={() => setTab("activity")}
+          />
+        </Tabs.Content>
+        <Tabs.Content value="notes" className="min-w-0 outline-none">
+          <div className="grid min-w-0 items-start gap-5 @3xl:grid-cols-[minmax(0,1fr)_17rem]">
+            <TicketComments
+              notes={comments}
+              loading={notes.isPending}
+              error={notes.error?.message}
+              onRetry={() => void notes.refetch()}
+              canComment={!!user?.permissions.includes("tickets.annotate")}
+              draft={draft}
+              setDraft={setDraft}
+              onSubmit={() => {
+                if (submission.current || !draft.trim()) return;
+                submission.current = true;
+                save.mutate(draft);
+              }}
+              saving={save.isPending}
+              saveError={save.error?.message}
+            />
+            <TicketFacts ticket={ticket} ownership={ownership.data} />
+          </div>
+        </Tabs.Content>
+        <Tabs.Content value="activity" className="min-w-0 outline-none">
+          <TicketActivity
+            items={activity}
+            loading={ownership.isPending}
+            error={
+              ownership.error?.message ??
+              (ownership.data && !ownership.data.available
+                ? (ownership.data.reason ??
+                  "No assignment history is provided.")
+                : undefined)
+            }
+          />
         </Tabs.Content>
         <Tabs.Content value="ownership" className="min-w-0 outline-none">
           <TicketOwnershipReport ticketId={id} />
-        </Tabs.Content>
-        <Tabs.Content value="notes" className="space-y-5 outline-none">
-          <p className="text-sm text-muted-foreground">
-            Notes are stored here. They never change the source ticket.
-          </p>
-          {notes.isPending && <p role="status">Loading notes…</p>}
-          {notes.error && (
-            <p role="alert" className="text-sm text-danger">
-              Notes are unavailable. Check that the platform database is running
-              and migrations have been applied.
-            </p>
-          )}
-          {user?.permissions.includes("tickets.annotate") && (
-            <form
-              onSubmit={(event) => {
-                event.preventDefault();
-                save.mutate();
-              }}
-              className="space-y-3"
-            >
-              <label className="block text-sm font-bold" htmlFor="ticket-note">
-                Add an internal note
-              </label>
-              <textarea
-                id="ticket-note"
-                value={body}
-                onChange={(event) => setBody(event.target.value)}
-                maxLength={4000}
-                required
-                rows={4}
-                className="w-full rounded-xl border border-border bg-card p-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              />
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-xs text-muted-foreground">
-                  {body.length}/4000
-                </span>
-                <Button disabled={save.isPending || !body.trim()} type="submit">
-                  {save.isPending ? "Saving…" : "Save note"}
-                </Button>
-              </div>
-              {save.error && (
-                <p role="alert" className="text-sm text-danger">
-                  {save.error.message}
-                </p>
-              )}
-            </form>
-          )}
-          {notes.data?.length === 0 && (
-            <p className="rounded-xl border border-dashed border-border p-5 text-sm text-muted-foreground">
-              No internal notes yet.
-            </p>
-          )}
-          {notes.data?.map((note) => (
-            <article
-              key={note.id}
-              className="rounded-xl border border-border p-4"
-            >
-              <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
-                <span>{note.author}</span>
-                <time dateTime={note.createdAt}>
-                  {formatTicketDate(note.createdAt)}
-                </time>
-              </div>
-              <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-7">
-                {note.body}
-              </p>
-            </article>
-          ))}
         </Tabs.Content>
       </Tabs.Root>
     </div>

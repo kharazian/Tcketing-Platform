@@ -116,7 +116,7 @@ export function TicketOwnershipReport({ ticketId }: { ticketId: string }) {
               className="rounded-lg border border-warning/30 bg-warning/10 p-3 text-xs leading-5"
             >
               Partial history: {duration(data.unknownMs)} has no reliable
-              ownership record and is excluded from person/team totals.
+              ownership record and is excluded from person/group totals.
             </p>
           )}
           <div className="grid grid-cols-2 gap-3 @3xl:grid-cols-4">
@@ -158,7 +158,7 @@ export function TicketOwnershipReport({ ticketId }: { ticketId: string }) {
           </div>
           <p className="text-xs leading-6 text-muted-foreground">
             Ownership time includes waiting; it is not work logged. Person and
-            team totals describe the same intervals and should not be added
+            group totals describe the same intervals and should not be added
             together. Time after a final resolution is excluded; resolved
             periods before reopening are shown separately.
           </p>
@@ -170,8 +170,12 @@ export function TicketOwnershipReport({ ticketId }: { ticketId: string }) {
               total={data.ownedMs}
             />
             <OwnershipBars
-              title="Time by support team"
-              rows={data.teams}
+              title="Time by support group"
+              rows={data.teams.map((group) =>
+                group.id === null
+                  ? { ...group, name: "No group recorded" }
+                  : group,
+              )}
               total={data.ownedMs}
             />
           </div>
@@ -226,7 +230,7 @@ export function TicketOwnershipReport({ ticketId }: { ticketId: string }) {
                         <p className="mt-1 break-words text-xs text-muted-foreground">
                           {segment.kind === "unknown"
                             ? "No reliable source history"
-                            : (segment.team?.name ?? "No team recorded")}
+                            : (segment.team?.name ?? "No group recorded")}
                         </p>
                       </div>
                       <strong className="whitespace-nowrap text-sm tabular-nums">

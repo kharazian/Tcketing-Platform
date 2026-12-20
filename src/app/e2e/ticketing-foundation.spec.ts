@@ -87,20 +87,22 @@ test("read-only tickets, internal note persistence, filtered export and audit", 
   await table.getByRole("link", { name: /INC-/ }).first().click();
   const dialog = page.getByRole("dialog", { name: "Ticket details" });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("tab", { name: "Internal notes" }).click();
+  await dialog.getByRole("tab", { name: "Comments" }).click();
   const body = `E2E ticketing note ${Date.now()} <script>never-execute</script>`;
-  await dialog.getByLabel("Add an internal note").fill(body);
+  await dialog.getByLabel("Write an internal comment").fill(body);
   const noteSaved = page.waitForResponse(
     (response) =>
       response.url().includes("/notes") &&
       response.request().method() === "POST",
   );
-  await dialog.getByRole("button", { name: "Save note", exact: true }).click();
+  await dialog
+    .getByRole("button", { name: "Post comment", exact: true })
+    .click();
   expect((await noteSaved).status()).toBe(201);
   await expect(dialog.getByText(body, { exact: true })).toBeVisible();
   expect(await dialog.locator("script").count()).toBe(0);
   await page.reload();
-  await page.getByRole("tab", { name: "Internal notes" }).click();
+  await page.getByRole("tab", { name: "Comments" }).click();
   await expect(page.getByText(body, { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -967,7 +969,7 @@ test("ticket ownership charts reconcile source intervals and export the same rea
     region.getByRole("table", { name: "Time by person", exact: true }),
   ).toBeVisible();
   await expect(
-    region.getByRole("table", { name: "Time by support team", exact: true }),
+    region.getByRole("table", { name: "Time by support group", exact: true }),
   ).toBeVisible();
   await expect(
     region
@@ -1088,4 +1090,208 @@ test("ownership report distinguishes unavailable and partial history from unassi
   await expect(
     region.getByRole("table", { name: "Time by person", exact: true }),
   ).toBeVisible();
+});
+
+test("rich ticket context preserves drafts and posts comments into overview and filtered activity", async ({
+  page,
+  context,
+}) => {
+  await login(page);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/tickets?context=review&ticket=legacy-1");
+  const dialog = page.getByRole("dialog", {
+    name: "Ticket details",
+    exact: true,
+  });
+  await expect(
+    dialog.getByRole("heading", { name: "Request details", exact: true }),
+  ).toBeVisible();
+  expect((await dialog.boundingBox())!.width).toBeGreaterThan(900);
+  await expect(
+    dialog.getByRole("complementary", { name: "Important ticket information" }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByText("Last recorded group", { exact: true }),
+  ).toBeVisible();
+  await dialog
+    .getByRole("button", { name: "Copy ticket number", exact: true })
+    .click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    "INC-10401",
+  );
+  await dialog.getByRole("tab", { name: "Comments", exact: true }).click();
+  const input = dialog.getByLabel("Write an internal comment", { exact: true });
+  const text = `UI comment ${Date.now()} <script>display as text</script>`;
+  await input.fill(text);
+  await dialog.getByRole("tab", { name: "Activity", exact: true }).click();
+  await dialog.getByRole("tab", { name: "Comments", exact: true }).click();
+  await expect(input).toHaveValue(text);
+  await page.keyboard.press("Escape");
+  const confirmation = page.getByRole("dialog", {
+    name: "Discard unsaved comment?",
+    exact: true,
+  });
+  await expect(confirmation).toBeVisible();
+  await confirmation
+    .getByRole("button", { name: "Keep editing", exact: true })
+    .click();
+  await expect(input).toHaveValue(text);
+  let writes = 0;
+  await page.route("**/api/ticketing/tickets/legacy-1/notes", async (route) => {
+    if (route.request().method() !== "POST") {
+      await route.continue();
+      return;
+    }
+    writes++;
+    if (writes === 1)
+      await route.fulfill({
+        status: 503,
+        json: { detail: "Comments temporarily unavailable" },
+      });
+    else await route.continue();
+  });
+  await input.press("Control+Enter");
+  await expect(
+    dialog
+      .getByRole("alert")
+      .filter({ hasText: "Comments temporarily unavailable" }),
+  ).toBeVisible();
+  await expect(input).toHaveValue(text);
+  await expect(
+    dialog.getByRole("button", { name: "Post comment", exact: true }),
+  ).toBeEnabled();
+  const posted = page.waitForResponse(
+    (r) =>
+      r.url().endsWith("/tickets/legacy-1/notes") &&
+      r.request().method() === "POST",
+  );
+  await input.evaluate((element: HTMLTextAreaElement) => {
+    element.form!.requestSubmit();
+    element.form!.requestSubmit();
+  });
+  expect((await posted).status()).toBe(201);
+  await expect(input).toHaveValue("");
+  expect(writes).toBe(2);
+  await expect(
+    dialog.getByRole("article").getByText(text, { exact: true }),
+  ).toBeVisible();
+  expect(await dialog.locator("script").count()).toBe(0);
+  await dialog
+    .getByRole("textbox", { name: "Search ticket comments", exact: true })
+    .fill("unmatched-query-19286");
+  await expect(
+    dialog.getByText("No comments match your search.", { exact: true }),
+  ).toBeVisible();
+  await dialog
+    .getByRole("textbox", { name: "Search ticket comments", exact: true })
+    .fill("UI comment");
+  await expect(
+    dialog.getByRole("article").getByText(text, { exact: true }),
+  ).toBeVisible();
+  await dialog.getByRole("tab", { name: "Overview", exact: true }).click();
+  await expect(
+    dialog.getByRole("article").getByText(text, { exact: true }),
+  ).toBeVisible();
+  await dialog
+    .getByRole("button", { name: "View activity", exact: true })
+    .click();
+  await dialog
+    .getByRole("group", { name: "Activity filter" })
+    .getByRole("button", { name: "Comments", exact: true })
+    .click();
+  const events = dialog.getByRole("list", {
+    name: "Ticket activity events",
+    exact: true,
+  });
+  await expect(events.getByText(text, { exact: true })).toBeVisible();
+  expect(
+    await events.getByText("Sample history", { exact: true }).count(),
+  ).toBe(0);
+  await dialog
+    .getByRole("group", { name: "Activity filter" })
+    .getByRole("button", { name: "Groups", exact: true })
+    .click();
+  await expect(
+    events.getByText("Sample history", { exact: true }).first(),
+  ).toBeVisible();
+  expect(await events.getByText(text, { exact: true }).count()).toBe(0);
+  await page.screenshot({
+    path: "test-results/ticket-context-groups-desktop.png",
+    fullPage: true,
+  });
+  await dialog
+    .getByRole("button", { name: "Close ticket details", exact: true })
+    .click();
+  await expect(dialog).toHaveCount(0);
+  expect(new URL(page.url()).searchParams.get("context")).toBe("review");
+});
+
+test("ticket comments can be discarded explicitly and remain usable when assignment history fails", async ({
+  page,
+}) => {
+  await login(page);
+  await page.route("**/api/ticketing/tickets/legacy-2/ownership", (route) =>
+    route.fulfill({
+      status: 503,
+      json: { detail: "Assignment source offline" },
+    }),
+  );
+  await page.setViewportSize({ width: 360, height: 900 });
+  await page.goto("/tickets?ticket=legacy-2");
+  const dialog = page.getByRole("dialog", {
+    name: "Ticket details",
+    exact: true,
+  });
+  await dialog.getByRole("tab", { name: "Comments", exact: true }).click();
+  await expect(
+    dialog.getByLabel("Write an internal comment", { exact: true }),
+  ).toBeVisible();
+  await dialog
+    .getByLabel("Write an internal comment", { exact: true })
+    .fill("Unposted comment to discard");
+  await dialog
+    .getByRole("button", { name: "Close ticket details", exact: true })
+    .click();
+  await page
+    .getByRole("dialog", { name: "Discard unsaved comment?", exact: true })
+    .getByRole("button", { name: "Discard comment", exact: true })
+    .click();
+  await expect(dialog).toHaveCount(0);
+  await page.goto("/tickets?ticket=legacy-2");
+  await dialog.getByRole("tab", { name: "Comments", exact: true }).click();
+  await expect(
+    dialog.getByLabel("Write an internal comment", { exact: true }),
+  ).toHaveValue("");
+  await dialog.getByRole("tab", { name: "Activity", exact: true }).click();
+  await expect(
+    dialog.getByText(
+      /Assignment history is unavailable: Assignment source offline/,
+    ),
+  ).toBeVisible();
+  await expect(
+    dialog.getByText("Ticket created", { exact: true }),
+  ).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(360);
+  await page.screenshot({
+    path: "test-results/ticket-context-mobile.png",
+    fullPage: true,
+  });
+  await dialog.getByRole("tab", { name: "Comments", exact: true }).click();
+  await dialog
+    .getByRole("button", { name: "Close ticket details", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: /Switch to dark|Toggle app theme|dark mode/i })
+    .first()
+    .click();
+  await page.goto("/tickets?ticket=legacy-2");
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await dialog.getByRole("tab", { name: "Comments", exact: true }).click();
+  await page.screenshot({
+    path: "test-results/ticket-context-comments-dark-mobile.png",
+    fullPage: true,
+  });
 });

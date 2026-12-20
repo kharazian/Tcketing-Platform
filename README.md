@@ -38,7 +38,8 @@ For separate terminals: `npm run dev:api` and `npm --prefix src/app run dev`. Re
 - Sales-style metadata-backed field filters (including multiple values, empty values and date ranges), multi-column sorting and up to three nested groups with whole-result counts.
 - Sales-style integrated ticket table: column menus, column order/visibility, filter chips, manual/automatic refresh, CSV and pinned activity/pagination.
 - Personal named views save filters, sorting/grouping, column layout and refresh preferences on this browser, scoped to the current account/workspace, with default, rename and delete controls.
-- Per-ticket ownership charts, person/team totals, waiting time, repeat visits, assignment timeline and CSV in ticket details and the reports explorer. Current assignment history is explicitly synthetic Demo data.
+- Rich ticket context: overview and important fields, searchable internal comments, filtered person/group activity and protected comment drafts. [Interface guide](docs/TICKET_INTERFACE.md).
+- Per-ticket ownership charts, person/group totals, waiting time, repeat visits, assignment timeline and CSV in ticket details and the reports explorer. Current assignment history is explicitly synthetic Demo data.
 - Responsive mobile cards, light/dark theme, keyboard controls and reusable shared components.
 
 Tickets currently come from **48 synthetic Demo records**. An Oracle or other legacy adapter has not been connected. Source tickets remain read-only; notes are stored separately. Ownership reports use labeled, persistent synthetic history until a real history provider is connected. [Report definitions and provider contract](docs/TICKET_OWNERSHIP_REPORTS.md). CSV exports all matching pages, up to 10,000 records.
