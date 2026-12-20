@@ -40,3 +40,12 @@ No real Oracle/legacy provider, automatic import of the previous platform databa
 DEV_AUTO_LOGIN can select an active administrator for local requests without displaying a sign-in form or issuing a session cookie. The setting is enabled in the local example/current environment; missing or false selects normal password authentication. Sign out and the password form are omitted for the marked local actor. Opening /login redirects to the dashboard after session initialization.
 
 Verification: 16 API tests, 249 frontend tests and production build passed. The two added API cases cover real-actor audit attribution, absence of session creation, switching back to password mode, cross-site/Host rejection, and refusal of production/public binds. A fresh Chromium context against the local development app verified direct dashboard access, /login redirection and hidden Sign out/password controls. Existing authentication browser suites explicitly request DEV_AUTO_LOGIN=false.
+
+## Sales-style ticket table — 2026-12-20
+
+- Production TypeScript/Vite build passed. API: 16 passed. Frontend: 256 passed across 64 files. Seven new cases cover validated/migrated views, scoped persistence/defaults, storage failures and notice lifetime/history.
+- All 10 active Chromium acceptance tests passed in a final clean run against an isolated SQLite file and alternate API/UI ports (5094/5184). Existing development processes on 5082/5176 were left running. The table tests now exercise the integrated filter/column/refresh controls; a new flow saves a named view with columns and auto-refresh, makes it the default, reloads, renames and deletes it.
+- Browser checks include 360/768/1440 widths, light/dark themes, keyboard column order, details focus, paging after totals shrink, guarded CSV retry, read-only permissions and existing core account flows. Mobile pagination remains outside the row scroll and in the viewport.
+- A fresh local auto-login browser additionally verified the desktop empty state, mobile cards, light/dark rendering and absence of runtime page errors. Named views are local to this browser/account/workspace; no server synchronization or live legacy provider is claimed.
+
+The initial concurrent browser run was interrupted by hot reload while formatting source. A separate retry exposed an immediate-resize assertion running during the existing shell padding transition; it now waits for the responsive layout to settle. The final 10-test run completed without source edits or retries.

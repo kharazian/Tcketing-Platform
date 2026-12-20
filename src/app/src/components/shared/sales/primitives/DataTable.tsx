@@ -14,6 +14,7 @@ import {
   ChevronDown,
   ChevronRight,
   GripVertical,
+  Search,
 } from "lucide-react";
 import { Input, Pagination, SkeletonRow } from "./shell";
 import { cn } from "../lib/cn";
@@ -47,6 +48,8 @@ export interface SortValue {
 }
 
 export interface DataTableProps<T> {
+  variant?: "default" | "sales";
+  mobileContent?: ReactNode;
   columns: ColumnDef<T, unknown>[];
   rows: T[];
   rowKey: (row: T) => string | number;
@@ -161,6 +164,8 @@ export function DataTable<T>({
   footer,
   rowAttrs,
   expand,
+  variant = "default",
+  mobileContent,
 }: DataTableProps<T>) {
   const cellPad = density === "compact" ? "px-2 py-1" : "px-3 py-2";
   const [dragging, setDragging] = useState<string | null>(null);
@@ -216,6 +221,7 @@ export function DataTable<T>({
   const visibleColumnCount = table.getVisibleLeafColumns().length;
   const pager = pagination ? (
     <Pagination
+      compact={variant === "sales"}
       page={pagination.page}
       pageSize={pagination.pageSize}
       total={pagination.total}
@@ -224,33 +230,82 @@ export function DataTable<T>({
     />
   ) : null;
   return (
-    <div className="flex min-w-0 max-w-full flex-col gap-3">
+    <div
+      data-list-table
+      className={cn(
+        "flex min-w-0 max-w-full flex-col",
+        variant === "sales"
+          ? "overflow-hidden rounded-xl border border-border bg-card shadow-sm"
+          : "gap-3",
+      )}
+    >
       {(search || toolbar || filters || leading || afterSearch) && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div
+          data-table-toolbar
+          className={cn(
+            "flex min-w-0 flex-wrap items-center gap-2",
+            variant === "sales" && "border-b border-border px-3 py-2.5",
+          )}
+        >
           {leading}
           {search && (
-            <Input
-              aria-label={search.ariaLabel ?? "Search"}
-              placeholder={search.placeholder ?? "Search…"}
-              maxLength={search.maxLength}
-              value={searchDraft}
-              className="max-w-xs"
-              onChange={(e) => setSearchDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  search.onSubmit(searchDraft.trim());
-                }
-              }}
-            />
+            <div
+              className={cn(
+                "relative min-w-0",
+                variant === "sales"
+                  ? "flex-1 basis-40 sm:max-w-64"
+                  : "w-full max-w-xs",
+              )}
+            >
+              {variant === "sales" && (
+                <Search
+                  aria-hidden
+                  className="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground"
+                />
+              )}
+              <Input
+                aria-label={search.ariaLabel ?? "Search"}
+                placeholder={search.placeholder ?? "Search…"}
+                maxLength={search.maxLength}
+                value={searchDraft}
+                className={variant === "sales" ? "pl-9 pr-8" : undefined}
+                onChange={(event) => setSearchDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    search.onSubmit(searchDraft.trim());
+                  }
+                }}
+              />
+              {variant === "sales" && (
+                <kbd
+                  aria-hidden
+                  className="pointer-events-none absolute right-2.5 top-2.5 text-xs text-muted-foreground/60"
+                >
+                  ↵
+                </kbd>
+              )}
+            </div>
           )}
           {afterSearch}
           {filters}
-          <div className="ml-auto flex gap-2">{toolbar}</div>
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            {toolbar}
+          </div>
         </div>
       )}
 
-      {chips}
+      {chips && (
+        <div
+          className={
+            variant === "sales"
+              ? "border-b border-border bg-muted/20 px-3 py-2"
+              : undefined
+          }
+        >
+          {chips}
+        </div>
+      )}
 
       {errorMessage ? (
         <ErrorState message={errorMessage} onRetry={onRetry} />
@@ -260,18 +315,20 @@ export function DataTable<T>({
           fit={fit}
           highlight={highlight}
           bar={statusBar?.(pager)}
+          embedded={variant === "sales"}
         >
           <table
             aria-label={ariaLabel}
             aria-busy={busy || (loading && rows.length === 0) || undefined}
             className={cn(
               "w-full",
+              mobileContent && "hidden md:table",
               density === "compact" ? "text-xs" : "text-sm",
             )}
           >
             <thead
               data-sticky-head
-              className="sticky top-0 z-[1] bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground shadow-[inset_0_-1px_0_0_var(--color-border)]"
+              className="sticky top-0 z-[1] bg-muted text-left text-xs uppercase tracking-wide text-muted-foreground shadow-[inset_0_-1px_0_0_var(--color-border)]"
             >
               {table.getHeaderGroups().map((hg) => (
                 <tr key={hg.id}>
@@ -652,8 +709,11 @@ export function DataTable<T>({
               </tfoot>
             )}
           </table>
+          {mobileContent && <div className="md:hidden">{mobileContent}</div>}
           {!loading && rows.length === 0 && (
-            <EmptyState title={emptyTitle} className="border-0" />
+            <div className={mobileContent ? "hidden md:block" : undefined}>
+              <EmptyState title={emptyTitle} className="border-0" />
+            </div>
           )}
           {grouping?.truncated && (
             <p className="border-t border-border px-3 py-2 text-xs text-muted-foreground">

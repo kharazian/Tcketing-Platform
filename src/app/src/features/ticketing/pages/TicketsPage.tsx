@@ -1,76 +1,116 @@
-import { hashKey } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { hashKey, useQuery } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
+import { RotateCcw, Save } from "lucide-react";
+import { DataTable } from "../../../components/shared/DataTable";
+import { ColumnChooser } from "../../../components/shared/ColumnChooser";
 import { RefreshControl } from "../../../components/shared/RefreshControl";
 import { DownloadButton } from "../../../components/shared/DownloadButton";
 import { useRefresh } from "../../../components/shared/useRefresh";
-import { compareTicketPages } from "../compareTicketPages";
-import type { ActionNotice } from "../../../components/shared/ActionButton";
-import { keepScopedTicketPage } from "../queryKeys";
-import { ticketColumns as columns } from "../components/ticketColumns";
-import { ColumnChooser } from "../../../components/shared/ColumnChooser";
 import { moveColumnBefore } from "../../../components/shared/columnLayout";
-import { useTicketQueryKeys } from "../useTicketQueryKeys";
-import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { RotateCcw, Save, Ticket as TicketIcon } from "lucide-react";
-import { useSearchParams } from "react-router-dom";
-import { DataTable } from "../../../components/shared/DataTable";
-import { Pagination } from "../../../components/shared/Pagination";
-import { useSavedView } from "../../../components/shared/useSavedView";
-import { Button } from "../../../components/ui/Button";
+import {
+  ColumnMenu,
+  TableIconButton,
+} from "../../../components/shared/table/TableControls";
+import { TableStatusBar } from "../../../components/shared/table/TableStatusBar";
+import { useTableNotices } from "../../../components/shared/table/useTableNotices";
 import { PageHeader } from "../../../components/ui/PageHeader";
 import { useAuth } from "../../../context/AuthContext";
+import type { AuthUser } from "../../auth";
 import { ticketingApi } from "../api";
+import { useTicketQueryKeys } from "../useTicketQueryKeys";
+import { keepScopedTicketPage } from "../queryKeys";
+import { compareTicketPages } from "../compareTicketPages";
+import { useTicketViews } from "../ticketViews";
+import { ticketColumns as columns } from "../components/ticketColumns";
 import {
-  defaultTicketQuery,
-  isTicketQuery,
-  statusLabels,
-  priorityLabels,
-  type Ticket,
-} from "../types";
+  TicketViewPicker,
+  SaveTicketView,
+} from "../components/TicketViewPicker";
+import { TicketFilters, TicketChips } from "../components/TicketFilters";
+import { TicketCards } from "../components/TicketCards";
 import { TicketDetailSheet } from "../components/TicketDetailSheet";
 import { SourceNotice } from "../components/SourceNotice";
-import {
-  TicketPriority,
-  TicketStatus,
-  formatTicketDate,
-} from "../components/TicketStatus";
+import type { Ticket } from "../types";
+const sortable = [
+  "number",
+  "subject",
+  "status",
+  "priority",
+  "requester",
+  "updatedAt",
+  "createdAt",
+];
 export function TicketsPage() {
-  const keys = useTicketQueryKeys();
   const { user } = useAuth();
-  const view = useSavedView(
-    `ticketing.view.v1.${user?.id ?? "anonymous"}`,
-    defaultTicketQuery,
-    isTicketQuery,
+  return user ? (
+    <TicketWorkspace key={`${user.workspaceId}:${user.id}`} user={user} />
+  ) : null;
+}
+function TicketWorkspace({ user }: { user: AuthUser }) {
+  const keys = useTicketQueryKeys();
+  const views = useTicketViews(
+    `${user.workspaceId}.${user.id}`,
+    `ticketing.view.v1.${user.id}`,
   );
-  const [query, setQuery] = useState(view.saved);
+  const { query, columns: columnOrder, hidden } = views.state;
   const [params, setParams] = useSearchParams();
-  const id = params.get("ticket");
-  const [feedback, setFeedback] = useState("");
-  const [actionNotice, setActionNotice] = useState<ActionNotice | null>(null);
-  const patch = (value: Partial<typeof query>) =>
-    setQuery((current) => ({ ...current, ...value, page: value.page ?? 1 }));
+  const [filterOpen, setFilterOpen] = useState(false);
+  const notices = useTableNotices();
   const result = useQuery({
     queryKey: keys.list(query),
     queryFn: ({ signal }) => ticketingApi.list(query, signal),
-    placeholderData: (data, previousQuery) =>
-      keepScopedTicketPage(data, previousQuery, keys.root),
+    placeholderData: (data, previous) =>
+      keepScopedTicketPage(data, previous, keys.root),
   });
   const refresh = useRefresh(
     result,
     hashKey(keys.list(query)),
     compareTicketPages,
   );
-  const selected = (ticket: Ticket) =>
-    setParams((current) => {
-      const next = new URLSearchParams(current);
-      next.set("ticket", ticket.id);
-      return next;
-    });
-  const [hidden, setHidden] = useState<string[]>([]);
-  const [columnOrder, setColumnOrder] = useState(columns.map((c) => c.id!));
-  const visibleColumns = columnOrder
-    .filter((id) => !hidden.includes(id))
-    .flatMap((id) => columns.filter((c) => c.id === id));
+  useEffect(
+    () => refresh.setAuto(views.state.refresh),
+    [views.state.refresh, refresh.setAuto],
+  );
+  const notify = notices.notify,
+    clear = notices.clear;
+  useEffect(() => {
+    const feedback = refresh.feedback;
+    if (feedback?.text)
+      notify({
+        key: "refresh",
+        text: feedback.text,
+        tone: feedback.error
+          ? "error"
+          : refresh.busy
+            ? "info"
+            : feedback.text.includes("no changes")
+              ? "info"
+              : "success",
+        sticky: refresh.busy || !!feedback.error,
+        action: feedback.error
+          ? { label: "Try again", run: () => void refresh.refresh() }
+          : undefined,
+      });
+    else clear("refresh");
+  }, [
+    refresh.feedback?.text,
+    refresh.feedback?.error,
+    refresh.busy,
+    refresh.refresh,
+    notify,
+    clear,
+  ]);
+  useEffect(() => {
+    if (result.error && !refresh.feedback?.text)
+      notify({
+        key: "load",
+        tone: "error",
+        text: result.error.message,
+        action: { label: "Try again", run: () => void refresh.refresh() },
+      });
+    if (!result.error) clear("load");
+  }, [result.error, refresh.feedback?.text, notify, clear, refresh.refresh]);
   const page = result.data?.data;
   const maxPage = Math.max(1, Math.ceil((page?.total ?? 0) / query.pageSize));
   useEffect(() => {
@@ -79,257 +119,216 @@ export function TicketsPage() {
       page?.page === query.page &&
       page.pageSize === query.pageSize &&
       query.page > maxPage
-    ) {
-      setQuery((current) => ({ ...current, page: maxPage }));
-    }
+    )
+      views.patch({ page: maxPage });
   }, [page, query.page, query.pageSize, maxPage, result.isPlaceholderData]);
+  const selected = (ticket: Ticket) =>
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      next.set("ticket", ticket.id);
+      return next;
+    });
+  const visibleColumns = columnOrder
+    .filter((id) => !hidden.includes(id))
+    .flatMap((id) => columns.filter((column) => column.id === id));
   const moveColumn = (id: string, beforeId: string | null) =>
-    setColumnOrder((current) => moveColumnBefore(current, id, beforeId));
+    views.setState((current) => ({
+      ...current,
+      columns: moveColumnBefore(current.columns, id, beforeId),
+    }));
+  const setVisible = (id: string, visible: boolean) => {
+    if (id === "number" && !visible) return;
+    views.setState((current) => ({
+      ...current,
+      hidden: visible
+        ? current.hidden.filter((key) => key !== id)
+        : [...new Set([...current.hidden, id])],
+    }));
+  };
+  function saveView() {
+    try {
+      views.save();
+      notify({
+        key: "views",
+        tone: "success",
+        text: "View saved.",
+      });
+    } catch (value) {
+      notify({
+        key: "views",
+        tone: "error",
+        text:
+          value instanceof Error
+            ? value.message
+            : "This browser could not save your view.",
+      });
+    }
+  }
   return (
-    <div className="grid min-w-0 gap-6">
+    <div className="grid min-w-0 gap-4">
       <PageHeader
-        eyebrow="Service desk"
         title="Tickets"
-        description="One place to review requests and keep internal context."
-        actions={
-          <div className="flex flex-wrap gap-2">
-            <RefreshControl {...refresh} />
+        description="Review requests, track progress and keep internal context."
+        actions={<SourceNotice compact source={result.data?.source} />}
+      />
+      <DataTable
+        variant="sales"
+        columns={visibleColumns}
+        rows={page?.items ?? []}
+        rowKey={(row) => row.id}
+        onRowClick={selected}
+        ariaLabel="Tickets"
+        loading={result.isPending}
+        fetching={result.isFetching}
+        stale={result.isPlaceholderData}
+        busyNow={refresh.busy}
+        highlight={refresh.highlight}
+        fit="viewport"
+        errorMessage={page ? undefined : result.error?.message}
+        onRetry={() => void refresh.refresh()}
+        emptyTitle="No tickets match these filters"
+        leading={<TicketViewPicker views={views} notices={notices} />}
+        search={{
+          value: query.search,
+          ariaLabel: "Search tickets",
+          placeholder: "Search tickets…",
+          maxLength: 200,
+          onSubmit: (search) => views.patch({ search }),
+        }}
+        afterSearch={
+          <>
+            <TicketFilters
+              query={query}
+              apply={views.patch}
+              open={filterOpen}
+              setOpen={setFilterOpen}
+            />
+            <span aria-hidden className="mx-0.5 h-5 w-px bg-border" />
+            <TableIconButton label="Save view" onClick={saveView}>
+              <Save aria-hidden className="size-4" />
+            </TableIconButton>
+            <SaveTicketView views={views} notices={notices} />
+            <TableIconButton
+              label="Reset"
+              onClick={() => {
+                views.reset();
+                notify({ key: "views", tone: "info", text: "Filters reset." });
+              }}
+            >
+              <RotateCcw aria-hidden className="size-4" />
+            </TableIconButton>
+          </>
+        }
+        toolbar={
+          <>
+            <RefreshControl
+              {...refresh}
+              auto={views.state.refresh}
+              setAuto={views.setAuto}
+              compact
+            />
             <DownloadButton
-              allowed={!!user?.permissions.includes("tickets.export")}
+              compact
+              allowed={user.permissions.includes("tickets.export")}
               disabled={!page || page.total === 0 || result.isPlaceholderData}
               onAction={() => ticketingApi.export(query)}
-              onNotice={setActionNotice}
+              onNotice={(notice) => {
+                if (notice)
+                  notify({
+                    key: "export",
+                    tone: notice.tone,
+                    text: notice.text,
+                  });
+                else clear("export");
+              }}
               successMessage="CSV exported."
-              title={`Export all ${page?.total ?? 0} matching tickets, across all pages (limit: 10,000)`}
+              title={`Export all ${page?.total ?? 0} matching tickets across all pages (up to 10,000)`}
             >
               Export CSV
             </DownloadButton>
-          </div>
+          </>
+        }
+        chips={
+          <TicketChips
+            query={query}
+            patch={views.patch}
+            onFilter={() => setFilterOpen(true)}
+          />
+        }
+        leadingHeader={
+          <ColumnChooser
+            compact
+            columns={columnOrder.map((id) => ({
+              id,
+              label: String(columns.find((column) => column.id === id)!.header),
+              hideable: id !== "number",
+            }))}
+            hidden={hidden}
+            onVisibilityChange={setVisible}
+            onMove={moveColumn}
+          />
+        }
+        headerAddon={(id) => {
+          const label = String(
+            columns.find((column) => column.id === id)?.header ?? id,
+          );
+          return (
+            <ColumnMenu
+              label={label}
+              sorted={
+                query.sort === id
+                  ? query.descending
+                    ? "desc"
+                    : "asc"
+                  : undefined
+              }
+              onSort={
+                sortable.includes(id)
+                  ? (descending) => views.patch({ sort: id, descending })
+                  : undefined
+              }
+              onFilter={
+                ["status", "priority"].includes(id)
+                  ? () => setFilterOpen(true)
+                  : undefined
+              }
+              onHide={() => setVisible(id, false)}
+              hideable={id !== "number"}
+            />
+          );
+        }}
+        sort={{ id: query.sort, desc: query.descending }}
+        sortable={sortable}
+        onSortChange={(sort) =>
+          views.patch({ sort: sort.id, descending: sort.desc })
+        }
+        onColumnMove={moveColumn}
+        pagination={{
+          page: query.page,
+          pageSize: query.pageSize,
+          total: page?.total ?? 0,
+          onPageChange: (page) => views.patch({ page }),
+          onPageSizeChange: (pageSize) => views.patch({ pageSize }),
+        }}
+        statusBar={(pagination) => (
+          <TableStatusBar
+            notices={notices}
+            pagination={pagination}
+            updatedAt={refresh.updatedAt}
+            busy={refresh.busy}
+          />
+        )}
+        mobileContent={
+          <TicketCards
+            items={page?.items ?? []}
+            loading={result.isPending}
+            onSelect={selected}
+            highlight={refresh.highlight}
+          />
         }
       />
-      <SourceNotice source={result.data?.source} />
-      <section
-        className="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-4"
-        aria-label="Ticket filters"
-      >
-        <label className="grid flex-1 gap-2 text-xs font-bold sm:min-w-44">
-          Status
-          <select
-            aria-label="Status"
-            className="min-h-10 rounded-lg border border-border bg-card px-3 text-sm"
-            value={query.status}
-            onChange={(event) => patch({ status: event.target.value })}
-          >
-            <option value="">All statuses</option>
-            {Object.entries(statusLabels).map(([key, label]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="grid flex-1 gap-2 text-xs font-bold sm:min-w-36">
-          Priority
-          <select
-            aria-label="Priority"
-            className="min-h-10 rounded-lg border border-border bg-card px-3 text-sm"
-            value={query.priority}
-            onChange={(event) => patch({ priority: event.target.value })}
-          >
-            <option value="">All priorities</option>
-            {Object.entries(priorityLabels).map(([key, label]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Button
-          variant="outline"
-          onClick={() => {
-            try {
-              view.save({ ...query, page: 1 });
-              setFeedback("Your default view was saved.");
-            } catch {
-              setFeedback("This browser could not save your view.");
-            }
-          }}
-        >
-          <Save className="size-4" />
-          Save view
-        </Button>
-        <Button
-          variant="ghost"
-          onClick={() => {
-            setQuery(defaultTicketQuery);
-            setHidden([]);
-            setColumnOrder(columns.map((column) => column.id!));
-            setFeedback("Filters reset.");
-          }}
-        >
-          Reset
-        </Button>
-        <ColumnChooser
-          columns={columnOrder.map((id) => ({
-            id,
-            label: String(columns.find((column) => column.id === id)!.header),
-            hideable: id !== "number",
-          }))}
-          hidden={hidden}
-          onVisibilityChange={(id, visible) =>
-            setHidden((current) =>
-              visible
-                ? current.filter((key) => key !== id)
-                : [...new Set([...current, id])],
-            )
-          }
-          onMove={moveColumn}
-        />
-      </section>
-      {feedback && (
-        <p role="status" className="text-sm font-semibold text-primary">
-          {feedback}
-        </p>
-      )}
-      {actionNotice && (
-        <p
-          role={actionNotice.tone === "error" ? "alert" : "status"}
-          className={`text-sm ${actionNotice.tone === "error" ? "text-danger" : "text-muted-foreground"}`}
-        >
-          {actionNotice.text}
-        </p>
-      )}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        <p role={refresh.feedback?.error ? "alert" : "status"}>
-          {refresh.feedback?.text ?? (result.isFetching ? "Updating…" : "")}
-        </p>
-        {!!refresh.updatedAt && (
-          <span>
-            Updated{" "}
-            <time dateTime={new Date(refresh.updatedAt).toISOString()}>
-              {new Date(refresh.updatedAt).toLocaleTimeString()}
-            </time>
-          </span>
-        )}
-        <span>
-          CSV includes all matching tickets across all pages (up to 10,000).
-        </span>
-      </div>
-      <div className="hidden min-w-0 md:block">
-        <DataTable
-          columns={visibleColumns}
-          rows={page?.items ?? []}
-          rowKey={(row) => row.id}
-          onRowClick={selected}
-          ariaLabel="Tickets"
-          loading={result.isPending}
-          fetching={result.isFetching}
-          stale={result.isPlaceholderData}
-          busyNow={refresh.busy}
-          highlight={refresh.highlight}
-          errorMessage={result.error?.message}
-          onRetry={() => void refresh.refresh()}
-          emptyTitle="No tickets match these filters"
-          sort={{ id: query.sort, desc: query.descending }}
-          sortable={[
-            "number",
-            "subject",
-            "status",
-            "priority",
-            "requester",
-            "updatedAt",
-          ]}
-          onSortChange={(sort) =>
-            patch({ sort: sort.id, descending: sort.desc })
-          }
-          search={{
-            value: query.search,
-            ariaLabel: "Search tickets",
-            maxLength: 200,
-            onSubmit: (search) => patch({ search }),
-          }}
-          pagination={{
-            page: query.page,
-            pageSize: query.pageSize,
-            total: page?.total ?? 0,
-            onPageChange: (page) => patch({ page }),
-            onPageSizeChange: (pageSize) => patch({ pageSize }),
-          }}
-          onColumnMove={moveColumn}
-        />
-      </div>
-      <div className="grid gap-3 md:hidden">
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            patch({ search: String(form.get("search") ?? "") });
-          }}
-          className="flex gap-2"
-        >
-          <input
-            key={query.search}
-            name="search"
-            aria-label="Search tickets"
-            defaultValue={query.search}
-            maxLength={200}
-            placeholder="Search tickets…"
-            className="min-w-0 flex-1 rounded-xl border border-border bg-card px-3 py-3 text-sm"
-          />
-          <Button type="submit" variant="outline">
-            Search
-          </Button>
-        </form>
-        {result.isPending && <p role="status">Loading tickets…</p>}
-        {result.error && <p role="alert">{result.error.message}</p>}
-        {!result.isPending && !result.error && !page?.items.length && (
-          <p className="p-5 text-center text-muted-foreground">
-            No tickets match these filters.
-          </p>
-        )}
-        {page?.items.map((ticket) => (
-          <button
-            key={ticket.id}
-            onClick={() => selected(ticket)}
-            className="rounded-xl border border-border bg-card p-4 text-left shadow-soft focus-visible:ring-2 focus-visible:ring-primary"
-          >
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-xs font-bold text-primary">
-                {ticket.number}
-              </span>
-              <TicketStatus status={ticket.status} />
-            </div>
-            <h2 className="mt-3 font-bold">{ticket.subject}</h2>
-            <p className="mt-2 text-xs text-muted-foreground">
-              {ticket.requester} · {ticket.assignee ?? "Unassigned"}
-            </p>
-            <div className="mt-4 flex items-center justify-between gap-3">
-              <TicketPriority priority={ticket.priority} />
-              <time className="text-xs text-muted-foreground">
-                {formatTicketDate(ticket.updatedAt)}
-              </time>
-            </div>
-          </button>
-        ))}
-        <Pagination
-          page={query.page}
-          pageSize={query.pageSize}
-          total={page?.total ?? 0}
-          onPageChange={(page) => patch({ page })}
-          onPageSizeChange={(pageSize) => patch({ pageSize })}
-        />
-      </div>
-      {query.page > maxPage && !result.isFetching && (
-        <Button variant="outline" onClick={() => patch({ page: 1 })}>
-          Return to first page
-        </Button>
-      )}
-      <p className="flex items-center gap-2 text-xs text-muted-foreground">
-        <TicketIcon className="size-4" />
-        Ticket updates in the legacy system are disabled in phase one.
-      </p>
       <TicketDetailSheet
-        id={id}
+        id={params.get("ticket")}
         onClose={() =>
           setParams((current) => {
             const next = new URLSearchParams(current);

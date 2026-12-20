@@ -57,14 +57,24 @@ test("read-only tickets, internal note persistence, filtered export and audit", 
   const table = page.getByRole("table", { name: "Tickets" });
   await expect(table).toBeVisible();
   await page
+    .getByRole("button", { name: "Filter tickets", exact: true })
+    .click();
+  await page
     .getByRole("combobox", { name: "Status", exact: true })
     .selectOption("open");
+  await page
+    .getByRole("button", { name: "Apply filters", exact: true })
+    .click();
   await expect(table.getByRole("row")).toHaveCount(10);
   await page.getByRole("button", { name: "Save view", exact: true }).click();
   await page.reload();
+  await page
+    .getByRole("button", { name: "Filter tickets", exact: true })
+    .click();
   await expect(
     page.getByRole("combobox", { name: "Status", exact: true }),
   ).toHaveValue("open");
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Reset", exact: true }).click();
   await page.getByRole("button", { name: "Save view", exact: true }).click();
   await table.getByRole("link", { name: /INC-/ }).first().click();
@@ -211,7 +221,9 @@ test("anonymous and ungranted users cannot access ticket data", async ({
   ];
   for (const path of paths)
     expect((await request.get(path)).status()).toBe(401);
-  const admin = await browser.newContext({ baseURL: "http://127.0.0.1:5176" });
+  const admin = await browser.newContext({
+    baseURL: process.env.E2E_BASE_URL ?? "http://127.0.0.1:5176",
+  });
   const email = `ungranted-${crypto.randomUUID()}@example.test`;
   const password = `Test-${crypto.randomUUID()}!`;
   await admin.request.post("/api/auth/login", {
@@ -234,7 +246,7 @@ test("anonymous and ungranted users cannot access ticket data", async ({
   expect(created.status()).toBe(201);
   const account = await created.json();
   const context = await browser.newContext({
-    baseURL: "http://127.0.0.1:5176",
+    baseURL: process.env.E2E_BASE_URL ?? "http://127.0.0.1:5176",
   });
   try {
     expect(
@@ -272,10 +284,10 @@ test("a read-only role can view tickets but cannot annotate, export, or administ
   playwright,
 }) => {
   const admin = await playwright.request.newContext({
-    baseURL: "http://127.0.0.1:5176",
+    baseURL: process.env.E2E_BASE_URL ?? "http://127.0.0.1:5176",
   });
   const reader = await playwright.request.newContext({
-    baseURL: "http://127.0.0.1:5176",
+    baseURL: process.env.E2E_BASE_URL ?? "http://127.0.0.1:5176",
   });
   const suffix = crypto.randomUUID();
   let userId = "";
@@ -398,17 +410,17 @@ test("table keyboard controls, atomic page-size changes and recovery after sourc
   await expect(
     table
       .getByRole("columnheader")
-      .first()
+      .nth(1)
       .getByRole("button", { name: "Subject", exact: true }),
   ).toBeVisible();
-  await page.getByText("Columns", { exact: true }).click();
+  await page.getByRole("button", { name: "Columns", exact: true }).click();
   await page
     .getByRole("button", { name: "Move Ticket column left", exact: true })
     .click();
   await expect(
     table
       .getByRole("columnheader")
-      .first()
+      .nth(1)
       .getByRole("button", { name: "Ticket", exact: true }),
   ).toBeVisible();
   await page
@@ -419,7 +431,7 @@ test("table keyboard controls, atomic page-size changes and recovery after sourc
       .getByRole("columnheader")
       .getByRole("button", { name: "Priority", exact: true }),
   ).toHaveCount(0);
-  await page.getByText("Columns", { exact: true }).click();
+  await page.getByRole("button", { name: "Columns", exact: true }).click();
   await page.getByRole("button", { name: "Reset", exact: true }).click();
   const pager = page.getByRole("navigation", { name: "Pagination" });
   await pager.getByRole("button", { name: "Page 3", exact: true }).click();
@@ -480,11 +492,22 @@ test("shared refresh feedback, automatic interval and guarded CSV retry", async 
   await page.goto("/tickets");
   const table = page.getByRole("table", { name: "Tickets" });
   await expect(table).toBeVisible();
-  const interval = page.getByRole("combobox", { name: "Auto-refresh" });
-  await expect(interval).toHaveValue("0");
-  await interval.selectOption("30");
-  await expect(interval).toHaveValue("30");
-  await interval.selectOption("0");
+  const interval = page.getByRole("button", {
+    name: "Auto-refresh",
+    exact: true,
+  });
+  await interval.click();
+  await expect(
+    page.getByRole("menuitemradio", { name: "Off", exact: true }),
+  ).toHaveAttribute("aria-checked", "true");
+  await page
+    .getByRole("menuitemradio", { name: "Every 30s", exact: true })
+    .click();
+  await interval.click();
+  await expect(
+    page.getByRole("menuitemradio", { name: "Every 30s", exact: true }),
+  ).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("menuitemradio", { name: "Off", exact: true }).click();
   let listCalls = 0;
   let failRefresh = false;
   await page.route("**/api/ticketing/tickets?**", async (route) => {
@@ -563,4 +586,97 @@ test("shared refresh feedback, automatic interval and guarded CSV retry", async 
   ).toBeVisible();
   expect(exportCalls).toBe(2);
   expect(listCalls).toBe(beforeExport);
+});
+
+test("personal Sales views preserve filters, columns and refresh with default, rename and delete controls", async ({
+  page,
+}) => {
+  await login(page);
+  await page.goto("/tickets");
+  const table = page.getByRole("table", { name: "Tickets" });
+  await expect(table).toBeVisible();
+  await page
+    .getByRole("button", { name: "View: All tickets", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Open tickets", exact: true }).click();
+  await expect(table.getByRole("row")).toHaveCount(10);
+  await page
+    .getByRole("button", { name: "Priority column options", exact: true })
+    .click();
+  await page
+    .getByRole("menuitem", { name: "Hide column", exact: true })
+    .click();
+  await expect(
+    table
+      .getByRole("columnheader")
+      .getByRole("button", { name: "Priority", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Auto-refresh", exact: true }).click();
+  await page
+    .getByRole("menuitemradio", { name: "Every 1m", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Save as new view", exact: true })
+    .click();
+  const save = page.getByRole("dialog", {
+    name: "Save as new view",
+    exact: true,
+  });
+  await save
+    .getByRole("textbox", { name: "View name", exact: true })
+    .fill("Open queue");
+  await save.getByRole("button", { name: "Save view", exact: true }).click();
+  await page
+    .getByRole("button", { name: "View: Open queue", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Set Open queue as default", exact: true })
+    .click();
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "View: Open queue", exact: true }),
+  ).toBeVisible();
+  await expect(table.getByRole("row")).toHaveCount(10);
+  await expect(
+    table
+      .getByRole("columnheader")
+      .getByRole("button", { name: "Priority", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Auto-refresh", exact: true }).click();
+  await expect(
+    page.getByRole("menuitemradio", { name: "Every 1m", exact: true }),
+  ).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("button", { name: "View: Open queue", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Rename Open queue", exact: true })
+    .click();
+  const rename = page.getByRole("dialog", { name: "Rename view", exact: true });
+  await rename
+    .getByRole("textbox", { name: "View name", exact: true })
+    .fill("Follow up");
+  await rename.getByRole("button", { name: "Save name", exact: true }).click();
+  await page
+    .getByRole("button", { name: "View: Follow up", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Delete Follow up", exact: true })
+    .click();
+  await page
+    .getByRole("dialog", { name: "Delete view?", exact: true })
+    .getByRole("button", { name: "Delete view", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "View: All tickets", exact: true }),
+  ).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 844 });
+  await expect(
+    page.getByRole("navigation", { name: "Pagination" }),
+  ).toBeInViewport();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(360);
 });

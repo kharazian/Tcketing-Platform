@@ -16,19 +16,21 @@ export function TableCard({
   fit,
   highlight,
   bar,
+  embedded,
 }: {
   children: ReactNode;
   busy?: boolean;
   fit?: "viewport" | number;
   highlight?: ReadonlySet<string | number>;
   bar?: ReactNode;
+  embedded?: boolean;
 }) {
   const card = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLDivElement>(null);
   const [wide, setWide] = useState(false);
   const [atEnd, setAtEnd] = useState(false);
   const [fadeH, setFadeH] = useState(0);
-  const maxHeight = useFitHeight(card, ref, fit);
+  const maxHeight = useFitHeight(card, ref, fit, !!embedded);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -61,7 +63,10 @@ export function TableCard({
     <div
       ref={card}
       data-table-card
-      className="relative flex min-w-0 max-w-full flex-col rounded-lg border border-border bg-card"
+      className={cn(
+        "relative flex min-w-0 max-w-full flex-col bg-card",
+        embedded ? "rounded-none" : "rounded-lg border border-border",
+      )}
     >
       <div
         ref={ref}
@@ -119,6 +124,7 @@ function useFitHeight(
   card: React.RefObject<HTMLDivElement | null>,
   scroll: React.RefObject<HTMLDivElement | null>,
   fit: "viewport" | number | undefined,
+  embedded: boolean,
 ): number | undefined {
   const [h, setH] = useState<number | undefined>(undefined);
   useEffect(() => {
@@ -144,7 +150,7 @@ function useFitHeight(
       setH(
         Math.max(
           Math.round(view - top - below - pad),
-          Math.round(view * 0.6),
+          embedded ? 0 : Math.round(view * 0.6),
           240,
         ),
       );
@@ -162,7 +168,7 @@ function useFitHeight(
       ro?.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [fit, card, scroll]);
+  }, [fit, card, scroll, embedded]);
   return typeof fit === "number" ? fit : fit === "viewport" ? h : undefined;
 }
 

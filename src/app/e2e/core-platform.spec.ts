@@ -124,7 +124,7 @@ test("profile password change signs out old sessions and the new password signs 
   let userId = "",
     roleId = "";
   const context = await browser.newContext({
-    baseURL: "http://127.0.0.1:5176",
+    baseURL: process.env.E2E_BASE_URL ?? "http://127.0.0.1:5176",
   });
   const profile = await context.newPage();
   try {
@@ -153,7 +153,7 @@ test("profile password change signs out old sessions and the new password signs 
         })
       ).ok(),
     ).toBeTruthy();
-    await profile.goto("http://127.0.0.1:5176/profile");
+    await profile.goto("/profile");
     await expect(profile.getByText(email, { exact: true })).toBeVisible();
     await profile
       .getByLabel("Current password", { exact: true })

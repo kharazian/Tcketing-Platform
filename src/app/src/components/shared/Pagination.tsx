@@ -9,6 +9,7 @@ import { cn } from "../../lib/cn";
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 
 interface PaginationProps {
+  compact?: boolean;
   page: number;
   pageSize: number;
   total: number;
@@ -22,6 +23,7 @@ export function Pagination({
   total,
   onPageChange,
   onPageSizeChange,
+  compact = false,
 }: PaginationProps) {
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
@@ -51,7 +53,10 @@ export function Pagination({
   return (
     <nav
       aria-label="Pagination"
-      className="flex min-w-0 w-full flex-col sm:flex-row items-center justify-between gap-3 border-t border-border px-4 py-3"
+      className={cn(
+        "flex min-w-0 w-full flex-wrap items-center justify-between gap-2",
+        compact ? "py-0" : "border-t border-border px-4 py-3",
+      )}
     >
       {/* Left: count + per-page selector */}
       <div className="flex max-w-full flex-wrap items-center justify-center gap-3 text-sm text-muted-foreground">

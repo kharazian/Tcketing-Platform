@@ -44,3 +44,7 @@ Normal: `./run.sh` / `run.cmd` / `npm start`, UI+API at 5082. Development: `./de
 Tests cover direct-service authorization, cookie lifecycle, current permission evaluation, input/query validation, optimistic conflicts, atomic rollback, restart persistence, source read-only behavior, cross-origin refusal, log redaction, notification ownership, one-use reset tokens and consistent backup/reopen.
 
 Real-source connection, PostgreSQL data import, external email, native ticket editing/workflow/SLA and advanced tooling remain separate work. The earlier [UniOps capability review](UNIOPS_SALES_REVIEW.md) is historical evidence and a source of ideas, not a statement that all Sales functionality was ported.
+
+## Ticket table interface
+
+Tickets compose the shared Sales-style DataTable, controlled Radix toolbar popovers/column menus, personal browser views, mobile cards and a scoped activity/status bar. Pagination stays outside the internal row scroll. Named views persist query, column layout and refresh interval per account/workspace; malformed preferences fall back safely and the older personal query is migrated. Browser-local persistence is explicit in the interface. The backend query/export contract and source read-only boundary are unchanged.
