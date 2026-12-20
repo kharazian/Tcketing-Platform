@@ -1,3 +1,5 @@
+> Historical reference from before the Express/SQLite rewrite. For current scope and commands, see [README](../README.md) and [the active foundation plan](FOUNDATION_PLAN.md). The full earlier implementation is retained in Git tag `legacy/dotnet-postgres`.
+
 > This file is inherited OBP reference material. For Ticketing Platform, read README.md, AGENTS.md and docs/FOUNDATION_PLAN.md first. Those documents define current scope and override the old product roadmap.
 
 # Master PRD / AI Project Context

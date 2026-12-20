@@ -1,3 +1,5 @@
+> Historical reference from before the Express/SQLite rewrite. For current scope and commands, see [README](../README.md) and [the active foundation plan](FOUNDATION_PLAN.md). The full earlier implementation is retained in Git tag `legacy/dotnet-postgres`.
+
 # V8 Practical Testing
 
 Use this checklist to test V8 as a real administrator and integration consumer.

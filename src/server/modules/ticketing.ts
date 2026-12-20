@@ -1,0 +1,365 @@
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import type { Store } from "../platform/database.ts";
+import { authorize, type Actor } from "../platform/security.ts";
+import { parse, required, HttpError, csv } from "../platform/http.ts";
+
+export const STATUSES = [
+  "open",
+  "in_progress",
+  "waiting",
+  "resolved",
+  "closed",
+] as const;
+export const PRIORITIES = ["low", "normal", "high", "urgent"] as const;
+const querySchema = z.object({
+  page: z.coerce.number().int().min(1).max(10000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(200).default(20),
+  search: z.string().max(200).default(""),
+  status: z.enum(STATUSES).optional(),
+  priority: z.enum(PRIORITIES).optional(),
+  sort: z
+    .enum([
+      "number",
+      "subject",
+      "status",
+      "priority",
+      "requester",
+      "updatedAt",
+      "createdAt",
+    ])
+    .default("updatedAt"),
+  descending: z.preprocess(
+    (value) =>
+      value === undefined
+        ? true
+        : value === "true"
+          ? true
+          : value === "false"
+            ? false
+            : value,
+    z.boolean(),
+  ),
+});
+export type TicketQuery = z.infer<typeof querySchema>;
+export interface Ticket {
+  id: string;
+  number: string;
+  subject: string;
+  description: string;
+  status: (typeof STATUSES)[number];
+  priority: (typeof PRIORITIES)[number];
+  requester: string;
+  assignee: string | null;
+  category: string;
+  createdAt: string;
+  updatedAt: string;
+  dueAt: string | null;
+}
+export interface TicketPage {
+  items: Ticket[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+export interface TicketSource {
+  readonly descriptor: {
+    key: string;
+    label: string;
+    provider: string;
+    isDemo: boolean;
+    canWrite: false;
+  };
+  list(query: TicketQuery): TicketPage | Promise<TicketPage>;
+  find(id: string): Ticket | undefined | Promise<Ticket | undefined>;
+  summarize(
+    query: TicketQuery,
+  ): ReturnType<typeof summarize> | Promise<ReturnType<typeof summarize>>;
+}
+export function ticketQuery(input: unknown) {
+  return parse(querySchema, input);
+}
+function filter(rows: Ticket[], query: TicketQuery) {
+  const search = query.search.trim().toLowerCase();
+  return rows.filter(
+    (row) =>
+      (!query.status || row.status === query.status) &&
+      (!query.priority || row.priority === query.priority) &&
+      (!search ||
+        [
+          row.number,
+          row.subject,
+          row.requester,
+          row.assignee ?? "",
+          row.category,
+        ].some((value) => value.toLowerCase().includes(search))),
+  );
+}
+function summarize(rows: Ticket[], query: TicketQuery) {
+  const all = filter(rows, query);
+  const now = new Date();
+  const count = (status: string) =>
+    all.filter((row) => row.status === status).length;
+  return {
+    total: all.length,
+    open: count("open"),
+    inProgress: count("in_progress"),
+    waiting: count("waiting"),
+    resolved: count("resolved") + count("closed"),
+    overdue: all.filter(
+      (row) =>
+        !["resolved", "closed"].includes(row.status) &&
+        row.dueAt &&
+        row.dueAt < now.toISOString(),
+    ).length,
+    byStatus: STATUSES.map((key) => ({ key, count: count(key) })),
+    byPriority: PRIORITIES.map((key) => ({
+      key,
+      count: all.filter((row) => row.priority === key).length,
+    })),
+    trend: Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(now);
+      date.setUTCDate(now.getUTCDate() + index - 6);
+      const day = date.toISOString().slice(0, 10);
+      return {
+        date: day,
+        created: all.filter((row) => row.createdAt.startsWith(day)).length,
+        resolved: all.filter(
+          (row) =>
+            ["resolved", "closed"].includes(row.status) &&
+            row.updatedAt.startsWith(day),
+        ).length,
+      };
+    }),
+    asOf: now.toISOString(),
+  };
+}
+export class DemoTicketSource implements TicketSource {
+  readonly descriptor = {
+    key: "demo-ticketing",
+    label: "Demonstration data",
+    provider: "Demo",
+    isDemo: true,
+    canWrite: false as const,
+  };
+  private readonly store: Store;
+  constructor(store: Store) {
+    this.store = store;
+    if (store.get("SELECT id FROM demo_tickets LIMIT 1")) return;
+    const subjects = [
+      "VPN connection unavailable",
+      "Access to shared reports",
+      "Printer requires maintenance",
+      "Email delivery delayed",
+      "New laptop setup",
+      "Application login issue",
+      "Update workstation software",
+      "Restore a deleted file",
+      "Warehouse scanner disconnected",
+      "Add a reporting account",
+      "Network intermittent in office",
+      "Review purchase approval access",
+    ];
+    const people = [
+      "Alex Morgan",
+      "Sam Taylor",
+      "Jordan Lee",
+      "Casey Wilson",
+      "Jamie Chen",
+      "Robin Patel",
+    ];
+    const categories = [
+      "Network",
+      "Access",
+      "Hardware",
+      "Email",
+      "Workstation",
+      "Applications",
+    ];
+    const origin = Date.now();
+    store.transaction(() => {
+      for (let i = 1; i <= 48; i++) {
+        const created = origin - ((i % 18) * 24 + (i % 8)) * 3600000;
+        const subject = subjects[(i - 1) % subjects.length];
+        const row: Ticket = {
+          id: `legacy-${i}`,
+          number: `INC-${10400 + i}`,
+          subject,
+          description: `Sample request for ${subject.toLowerCase()}. This is demonstration content, not a connected legacy record.`,
+          status: STATUSES[i % 5],
+          priority: PRIORITIES[i % 4],
+          requester: people[i % 6],
+          assignee: i % 4 === 0 ? null : people[(i + 2) % 6],
+          category: categories[i % 6],
+          createdAt: new Date(created).toISOString(),
+          updatedAt: new Date(created + (i % 5) * 3600000).toISOString(),
+          dueAt: new Date(created + 3 * 86400000).toISOString(),
+        };
+        store.run(
+          "INSERT INTO demo_tickets VALUES(?,?)",
+          row.id,
+          JSON.stringify(row),
+        );
+      }
+    });
+  }
+  private rows(): Ticket[] {
+    return this.store
+      .all("SELECT value FROM demo_tickets ORDER BY id")
+      .map((row) => JSON.parse(row.value));
+  }
+  find(id: string): Ticket | undefined {
+    const row = this.store.get("SELECT value FROM demo_tickets WHERE id=?", id);
+    return row ? JSON.parse(row.value) : undefined;
+  }
+  list(query: TicketQuery): TicketPage {
+    const rows = filter(this.rows(), query);
+    rows.sort((a, b) => {
+      const left =
+        query.sort === "priority"
+          ? PRIORITIES.indexOf(a.priority)
+          : a[query.sort];
+      const right =
+        query.sort === "priority"
+          ? PRIORITIES.indexOf(b.priority)
+          : b[query.sort];
+      const order = left < right ? -1 : left > right ? 1 : 0;
+      return (
+        (query.descending ? -order : order) || a.id.localeCompare(b.id, "en")
+      );
+    });
+    return {
+      total: rows.length,
+      items: rows.slice(
+        (query.page - 1) * query.pageSize,
+        query.page * query.pageSize,
+      ),
+      page: query.page,
+      pageSize: query.pageSize,
+    };
+  }
+  summarize(query: TicketQuery) {
+    return summarize(this.rows(), query);
+  }
+}
+export class TicketingService {
+  private readonly store: Store;
+  private readonly source: TicketSource;
+  constructor(store: Store, source: TicketSource) {
+    this.store = store;
+    this.source = source;
+  }
+  descriptor(actor: Actor | null) {
+    authorize(actor, "tickets.view");
+    return this.source.descriptor;
+  }
+  async list(actor: Actor | null, input: unknown) {
+    authorize(actor, "tickets.view");
+    return {
+      data: await this.source.list(ticketQuery(input)),
+      source: this.source.descriptor,
+    };
+  }
+  async summary(actor: Actor | null, input: unknown) {
+    authorize(actor, "tickets.view");
+    return this.source.summarize(ticketQuery(input));
+  }
+  async detail(actor: Actor | null, id: string) {
+    authorize(actor, "tickets.view");
+    required(id);
+    const ticket = await this.source.find(id);
+    if (!ticket) throw new HttpError(404, "Ticket not found.");
+    return ticket;
+  }
+  async notes(actor: Actor | null, id: string) {
+    await this.detail(actor, id);
+    return this.store.all(
+      "SELECT id,body,author,created_at AS createdAt FROM ticket_notes WHERE source_key=? AND external_id=? ORDER BY created_at DESC,id DESC LIMIT 100",
+      this.source.descriptor.key,
+      id,
+    );
+  }
+  async addNote(actor: Actor | null, id: string, body: unknown) {
+    authorize(actor, "tickets.annotate");
+    await this.detail(actor, id);
+    const input = parse(
+      z.object({ body: z.string().trim().min(1).max(4000) }),
+      body,
+    );
+    const noteId = randomUUID();
+    const now = new Date().toISOString();
+    this.store.transaction(() => {
+      this.store.run(
+        "INSERT INTO ticket_notes VALUES(?,?,?,?,?,?,?)",
+        noteId,
+        this.source.descriptor.key,
+        id,
+        input.body,
+        actor.id,
+        actor.name,
+        now,
+      );
+      this.store.audit(actor.id, "ticket_note_created", "TicketNote", noteId, {
+        sourceKey: this.source.descriptor.key,
+        externalTicketId: id,
+      });
+      const pref = this.store.setting(`notifications:${actor.id}`, {
+        inAppEnabled: true,
+      });
+      if (pref.inAppEnabled)
+        this.store.run(
+          "INSERT INTO notifications VALUES(?,?,?,?,?,?,?,?)",
+          randomUUID(),
+          actor.id,
+          "Internal note saved",
+          "Your note was saved separately from the source ticket.",
+          "ticket",
+          id,
+          null,
+          now,
+        );
+    });
+    return { id: noteId, body: input.body, author: actor.name, createdAt: now };
+  }
+  async export(actor: Actor | null, input: unknown) {
+    authorize(actor, "tickets.export");
+    authorize(actor, "tickets.view");
+    const query = ticketQuery(input);
+    const rows: Ticket[] = [];
+    for (let page = 1; ; page++) {
+      const result = await this.source.list({ ...query, page, pageSize: 200 });
+      if (result.total > 10000)
+        throw new HttpError(
+          400,
+          "Export is limited to 10000 rows. Apply filters first.",
+        );
+      rows.push(...result.items);
+      if (rows.length >= result.total || !result.items.length) break;
+      if (rows.length >= 10000)
+        throw new HttpError(400, "Export row limit reached.");
+    }
+    const contents =
+      "\uFEFFNumber,Subject,Status,Priority,Requester,Assignee,Updated\r\n" +
+      csv(
+        rows.map((row) => [
+          row.number,
+          row.subject,
+          row.status,
+          row.priority,
+          row.requester,
+          row.assignee,
+          row.updatedAt,
+        ]),
+      ).slice(1);
+    this.store.transaction(() =>
+      this.store.audit(
+        actor.id,
+        "tickets_exported",
+        "TicketExport",
+        randomUUID(),
+        { source: this.source.descriptor.key, count: rows.length },
+      ),
+    );
+    return contents;
+  }
+}

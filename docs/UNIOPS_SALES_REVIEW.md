@@ -1,3 +1,5 @@
+> Historical reference from before the Express/SQLite rewrite. For current scope and commands, see [README](../README.md) and [the active foundation plan](FOUNDATION_PLAN.md). The full earlier implementation is retained in Git tag `legacy/dotnet-postgres`.
+
 # مرور قابلیت‌های UniOps Sales برای هستهٔ Ticketing Platform
 
 تاریخ مرور: ۲۰۲۶-۱۱-۱۵. نسخهٔ UniOps: `3a13a05f8c3bea00233dcd0465b9fc733a1fa141`؛ HEAD محلی با HEAD مخزن remote برابر بود و تغییر ثبت‌نشده‌ای وجود نداشت. نسخهٔ مبنای Ticketing Platform: `599a978`.

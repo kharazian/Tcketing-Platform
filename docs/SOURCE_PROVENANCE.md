@@ -1,3 +1,5 @@
+> Current runtime: Express/TypeScript and SQLite. The .NET/PostgreSQL source referenced below is preserved in Git tag `legacy/dotnet-postgres`. The 2026-12-20 rewrite retains the OBP interface and selected UniOps Sales patterns, while implementing new focused Node services. It does not copy the Python runtime or claim advanced feature parity.
+
 # Source provenance
 
 - Open Business Platform: `f48abb08bec3be7f26b1418612be4a55d8466ff5`. Independent copy of tracked frontend/backend/platform code; runtime files, credentials and Git history were not copied. C# namespaces and project names were changed to TicketingPlatform. Existing migrations are retained to preserve the tested schema foundation.

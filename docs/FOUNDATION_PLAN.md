@@ -1,85 +1,46 @@
-# Foundation plan and implementation boundaries
+# Active foundation: Express and SQLite
 
-## Decisions
+The user selected a focused rewrite on 2026-12-20: only the parts useful to the ticketing interface, no container dependency, and entry points for normal execution and development. This document supersedes the earlier .NET/PostgreSQL foundation plan.
 
-Build a reusable, responsive, single-organization application foundation. Preserve OBP's theme, authorization, auditing, forms, reports, automation and deployment source. Adapt the reusable Sales UI rather than importing ERP business rules. Use ordinary code-level feature boundaries, not a runtime plugin system. Organizational structure is undecided and has no new product UI.
+## Scope
 
-Use .NET application services, audited base entities, repository boundaries, explicit transaction boundaries and provider strategies. Favor composition for UI and source adapters. Keep inheritance shallow and contract-based.
+Active: login/session/recovery, users and roles, permissions, branding and localization, personal notification preferences and inbox, transactional audit, request logs, read-only tickets, local notes, ticket dashboard/reports and CSV.
 
-## Feature selection and readiness
+The OBP theme, Tailwind responsiveness and shared Sales-inspired table/action/refresh components are retained. The role editor exposes only implemented permissions; no organizational hierarchy is introduced. Profile data now comes from the signed-in account, not static demo text.
 
-| Area                                                                                             | Source                                  | Current state                                                                                    |
-| ------------------------------------------------------------------------------------------------ | --------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Tailwind theme / density / layouts / dark mode                                                   | OBP                                     | Retained                                                                                         |
-| Responsive shell and mobile drawer                                                               | OBP                                     | Retained; ticket list also has mobile cards                                                      |
-| Identity / users / roles / permission editor                                                     | OBP                                     | Retained; requires PostgreSQL                                                                    |
-| SSO OIDC / account recovery                                                                      | OBP                                     | Retained; real IdP/SMTP acceptance pending                                                       |
-| MFA and richer account policies                                                                  | UniOps                                  | Design candidate, not ported                                                                     |
-| Audit / compliance views                                                                         | OBP                                     | Retained; ticket-note writes and CSV exports audited                                             |
-| Technical logs / background job history                                                          | OBP                                     | Retained as separate concerns                                                                    |
-| Settings / branding / locale / time zone                                                         | OBP                                     | Retained; no new organization model                                                              |
-| Generic list/table / manual server paging / sort / refresh / sticky footer / grouping primitives | UniOps Sales                            | Actual DataTable implementation adapted to OBP tokens                                            |
-| Ticket filtering / default saved view / columns / column drag                                    | New shared composition over Sales table | Implemented; default query is browser-local per user, column layout is session-local             |
-| Personal named views and backend persistence                                                     | UniOps Sales                            | Candidate for next foundation increment                                                          |
-| Generic record sheet / master-detail business forms                                              | UniOps Sales                            | Reference pattern; ticket sheet implemented over Radix                                           |
-| Tabs with preserved page state                                                                   | UniOps shell                            | Reference only; not yet ported                                                                   |
-| Form builder / renderer / versioned records / lookups                                            | OBP                                     | Retained source and existing routes                                                              |
-| Report builder / dashboard builder / publishing / sharing                                        | OBP                                     | Retained source; ticket reports currently use dedicated typed aggregates                         |
-| Ticketing overview / list / details / filtered CSV / reports                                     | New                                     | Working demonstration provider; not live ticket data                                             |
-| Internal ticket notes                                                                            | New using OBP base classes              | PostgreSQL persistence, source-key separation, authorization and audit                           |
-| Attachments                                                                                      | OBP                                     | Retained; not yet bound to legacy tickets                                                        |
-| Notifications / email abstraction                                                                | OBP                                     | Retained; external delivery needs configuration                                                  |
-| Workflow definitions / approval inbox                                                            | OBP                                     | Retained; not connected to source tickets                                                        |
-| Delegation / richer task assignment                                                              | UniOps                                  | Future selective port                                                                            |
-| Triggers / outbox / retry / schedules                                                            | OBP                                     | Retained                                                                                         |
-| Imports / exports / webhooks / API keys                                                          | OBP                                     | Retained; does not imply arbitrary external connector execution                                  |
-| AI assistant / controlled query ontology                                                         | UniOps                                  | Reference only; not ported                                                                       |
-| Reusable Python platform                                                                         | UniOps Sales                            | Reviewed as architectural reference; not copied into .NET                                        |
-| External Oracle / SQL Server / MySQL / PostgreSQL                                                | New provider contract                   | Planned; only Demo is registered, unsupported selections fail startup                            |
-| Finance / procurement / inventory / MRP / sales / visitors / bookings                            | UniOps                                  | Remain outside active scope and available in original repository                                 |
-| Backups / retention                                                                              | OBP                                     | Retained export/restore-plan and policy/dry-run scope; full restore execution is not implemented |
-| PDF                                                                                              | OBP                                     | Retained; ASCII-only renderer needs replacement for multilingual production output               |
-| Deploy / migrations / CI                                                                         | OBP adapted                             | New local ports, database and credentials; no hosted deployment                                  |
+Advanced builders, workflow, automation, printing and general integrations are excluded from the active registry. Their frontend source remains reference material; their backend is preserved in tag `legacy/dotnet-postgres`. Existing platform data is not imported automatically and is not removed. No live legacy DB is configured.
 
-The shared Modal and Tabs now retain their OBP public props while using Radix/shadcn-style composition for keyboard behavior, focus containment and accessible names. Shared table/card/tab sizing was corrected after an actual 360px Users page overflow. Migration tooling has a design-time DbContext factory so generating/applying migrations does not start the web host or background workers.
+## Structure
 
-## Data boundaries
+- `src/server/app.ts`: app factory and thin HTTP routes, no listening or global database side effects when imported by tests.
+- `src/server/index.ts`: environment loading, bootstrapping, listener and graceful shutdown.
+- `src/server/platform/`: SQLite store/migrations/transaction, configuration, error/CSV helpers, actor/permissions and standard password/session primitives.
+- `src/server/modules/`: identity, read-only ticket source/service, settings and operational queries. Each service enforces permissions before data access.
+- `src/app/`: existing React frontend; only focused modules are registered. Shared components are composed rather than implementing a new general framework.
+- `scripts/run.mjs`: normal mode builds and serves with Express; development starts backend watch + Vite and stops both on shutdown. Shell and Windows wrappers invoke it.
 
-The platform database is PostgreSQL. This is distinct from pluggable external data sources. The current OBP schema uses PostgreSQL JSONB and migrations and cannot be switched to Oracle just by changing a connection string.
+The design borrows UniOps Sales' separation of primitive/resource/pattern and service/repository responsibilities, explicit permissions, optimistic concurrency and atomic audit. There is no Python runtime dependency or ORM copied from Sales.
 
-IReadOnlyDataSource<TQuery,TRecord> defines paged reads and opaque-ID lookup. ITicketSource adds typed aggregation. SourceDescriptor exposes provenance and write capability without secrets. Provider-specific query execution, schema mappings, credentials, timeouts, pools and SQL dialects belong to infrastructure adapters. The UI never accepts or emits SQL. Capabilities must be explicit and covered by real provider tests before enabling each engine.
+## Storage contracts
 
-Ticket notes live in ticket_notes with source key + external ticket ID and the inherited default-workspace guard. They never update source records. An audit row and annotation are saved atomically. A future provider must impose source record access before returning records/aggregates; global tickets.view is sufficient only for the synthetic demo source.
+The internal store is SQLite with WAL, foreign keys, FULL synchronization and a busy timeout. Schema changes are recorded in `schema_migrations` and applied transactionally. All SQL values are bound; dynamic sort/filter identifiers are allowlisted or implemented by the Demo query engine.
 
-## Phase one
+Notes, their audit event and notification commit together. Actor credentials and note bodies are not copied into audit metadata. Sessions and reset tokens are stored by hash; passwords use the standard Node scrypt API with per-password random salt. User/role changes and settings use concurrency stamps; the last active administrator and built-in administrator role are protected.
 
-1. Foundation and working demo overview, searchable/filterable/sortable tickets, accessible details and local notes.
-2. Review supplied Oracle schema/version, select driver and mapping, and implement a read-only provider.
-3. Confirm business definitions for statuses, priority, assignment, due dates and resolution events. Current trend labels are explicit about using last update rather than pretending to have resolution history.
-4. Compare source totals and report aggregates; test permissions, latency, read-only DB credentials and operational failure cases.
+The SQLite-backed session table replaces a separate cache/session service. Permissions and account activation are read for each request so a role change/revocation takes effect on existing sessions. Cookie sessions are HttpOnly/SameSite=Strict and Secure in production; mutating browser requests check the configured origin and JSON content type. Login/reset attempts are bounded in SQLite. JSON body size is limited.
 
-## Phase two
+The DB directory, local mail sink, backups, .env and generated artifacts are ignored by Git. Local password recovery stores private messages only; no external email delivery is claimed. Backups use the SQLite backup API and are verified by reopening with integrity checks.
 
-Define native ticket entities, comments, attachments, assignment, status transitions, SLA rules and notifications based on the legacy schema and user workflows. Import into the platform with source-to-native ID mapping, reconciliation, dry runs and rollback procedures. Switch authority only after acceptance; do not introduce dual writes implicitly.
+## Ticket source boundary
 
-## Verification and deferred production gates
+TicketSource has descriptor/list/find/summarize only. Demo records are initialized once and remain stable across restart. Unknown provider selections fail startup. Oracle support requires an independent read-only adapter, reviewed schema/mapping and acceptance tests. The UI never supplies SQL.
 
-Inherited tests plus new query/CSV/authorization tests and responsive browser flows. A green build does not establish production readiness. Pending gates include real source tests, MFA decision, multilingual PDF, scalable SQL aggregates, file scanning/storage acceptance, proxy-trust review, executed backup/restore drill, and complete browser/security acceptance of inherited administrative features.
+Platform notes are keyed by source + opaque external ticket ID. Annotation/export permissions are separate from view permission. CSV covers the filtered result across pages and retains the 10,000-row limit, formula escaping and UTF-8 BOM. Current resolved trend is grouped by updated date, as before; it is not a resolution-event history.
 
-## Shared table contract
+## Execution and acceptance
 
-Feature pages import the public `components/shared/DataTable` facade. Column definitions should have stable identity (module scope or useMemo); TanStack flexRender mounts cell/header components with normal React lifecycle. Ticket columns are separate from the page, and ColumnChooser plus moveColumnBefore provide reusable layout controls. Column layout remains session-local.
+Normal: `./run.sh` / `run.cmd` / `npm start`, UI+API at 5082. Development: `./dev.sh` / `dev.cmd` / `npm run dev`, Vite at 5176 and API at 5082. Node/npm are the runtime/tooling requirements; initial dependency/browser installation needs network access.
 
-The table supports keyboard column movement, manual server paging/sorting, grouped header spans, expandable rows and semantic theme tokens. Pagination remains available for empty results. Ticket pages reset paging atomically on size/filter changes and recover after fresh server totals shrink. Ticket query keys include user and workspace; retained-page placeholders must match that scope.
+Tests cover direct-service authorization, cookie lifecycle, current permission evaluation, input/query validation, optimistic conflicts, atomic rollback, restart persistence, source read-only behavior, cross-origin refusal, log redaction, notification ownership, one-use reset tokens and consistent backup/reopen.
 
-The table implementation still contains rendering, grouping and layout in one large file. Extract those responsibilities when extending the table next; current bounded server pages do not establish a need for virtualization.
-
-## Shared action and refresh controls
-
-ActionButton is the asynchronous operation wrapper over the existing themed Button: same-tick duplicate prevention, busy state, success/error feedback and hide/disable permission presentation. Server permissions remain authoritative. DownloadButton composes it with download-specific presentation and never invalidates list queries. RefreshControl composes manual refresh with a native keyboard-accessible Off / 30s / 1m / 5m interval selector.
-
-useRefresh serializes manual and automatic refresh, pauses automatic work in hidden/offline tabs, cleans up scheduling on interval change/unmount, and discards completion feedback after query scope changes. Ticket lists compare current-page rows and totals, show last-successful-fetch time, and briefly highlight added/updated rows. The export action uses current filters for all matching pages with the existing server limit of 10,000 records. CSV is the implemented ticket export format; XLSX/PDF are not implied by the shared button.
-
-## Full UniOps Sales capability review
-
-See [UNIOPS_SALES_REVIEW.md](UNIOPS_SALES_REVIEW.md) for the current source inventory, feature-by-feature gap analysis, migration cautions and proposed implementation order. The review covers all 19 Sales route definitions, shared UI/resource/pattern contracts, backend platform patterns, operational features and the shell dependency. Proposed items remain unimplemented; existing ported table/action behavior is preserved. No original UniOps or OBP source was changed.
+Real-source connection, PostgreSQL data import, external email, native ticket editing/workflow/SLA and advanced tooling remain separate work. The earlier [UniOps capability review](UNIOPS_SALES_REVIEW.md) is historical evidence and a source of ideas, not a statement that all Sales functionality was ported.

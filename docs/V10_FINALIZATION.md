@@ -1,3 +1,5 @@
+> Historical reference from before the Express/SQLite rewrite. For current scope and commands, see [README](../README.md) and [the active foundation plan](FOUNDATION_PLAN.md). The full earlier implementation is retained in Git tag `legacy/dotnet-postgres`.
+
 # V10 Finalization
 
 V10 Operational App Modeling is complete for tasks 001 through 010 and is accepted as a project checkpoint.

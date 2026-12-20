@@ -13,7 +13,9 @@ export function ResetPassword() {
   const token = searchParams.get("token") ?? "";
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [error, setError] = useState<string | null>(token ? null : "Reset token is missing.");
+  const [error, setError] = useState<string | null>(
+    token ? null : "Reset token is missing.",
+  );
   const [completed, setCompleted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -37,7 +39,9 @@ export function ResetPassword() {
       await completePasswordReset({ token, newPassword });
       setCompleted(true);
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Password reset failed.");
+      setError(
+        error instanceof Error ? error.message : "Password reset failed.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -50,14 +54,23 @@ export function ResetPassword() {
           <span className="mx-auto grid size-12 place-items-center rounded-xl bg-primary text-sm font-extrabold text-primary-foreground">
             {appBranding.logoText}
           </span>
-          <h1 className="mt-4 text-2xl font-bold text-foreground">Choose a new password</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Use at least 8 characters.</p>
+          <h1 className="mt-4 text-2xl font-bold text-foreground">
+            Choose a new password
+          </h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Use at least 12 characters.
+          </p>
         </div>
 
         {completed ? (
           <div className="grid gap-4">
-            <Alert title="Password updated">You can now sign in with your new password.</Alert>
-            <Link className="rounded-xl bg-primary px-4 py-2 text-center text-sm font-bold text-primary-foreground hover:bg-primary/90" to="/login">
+            <Alert title="Password updated">
+              You can now sign in with your new password.
+            </Alert>
+            <Link
+              className="rounded-xl bg-primary px-4 py-2 text-center text-sm font-bold text-primary-foreground hover:bg-primary/90"
+              to="/login"
+            >
               Back to sign in
             </Link>
           </div>
@@ -67,6 +80,8 @@ export function ResetPassword() {
               autoComplete="new-password"
               icon={<Lock size={16} />}
               label="New password"
+              minLength={12}
+              maxLength={256}
               onChange={(event) => setNewPassword(event.target.value)}
               placeholder="Enter a new password"
               required
@@ -84,10 +99,17 @@ export function ResetPassword() {
               type="password"
               value={confirmPassword}
             />
-            <Button type="submit" className="mt-2 w-full" disabled={submitting || !token}>
+            <Button
+              type="submit"
+              className="mt-2 w-full"
+              disabled={submitting || !token}
+            >
               {submitting ? "Updating..." : "Update password"}
             </Button>
-            <Link className="rounded-xl px-4 py-2 text-center text-sm font-bold text-muted-foreground hover:bg-muted hover:text-foreground" to="/login">
+            <Link
+              className="rounded-xl px-4 py-2 text-center text-sm font-bold text-muted-foreground hover:bg-muted hover:text-foreground"
+              to="/login"
+            >
               Back to sign in
             </Link>
           </form>

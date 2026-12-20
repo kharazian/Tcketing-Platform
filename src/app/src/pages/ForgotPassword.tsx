@@ -8,7 +8,8 @@ import { Input } from "../components/ui/Input";
 import { appBranding } from "../config/branding";
 import { requestPasswordReset } from "../features/auth";
 
-const resetRequestedMessage = "If the email belongs to an active user, a password reset link will be sent.";
+const resetRequestedMessage =
+  "If recovery is available for this account, follow the configured recovery instructions. You can also contact your administrator.";
 
 export function ForgotPassword() {
   const [email, setEmail] = useState("");
@@ -26,7 +27,11 @@ export function ForgotPassword() {
       await requestPasswordReset(email);
       setSent(true);
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Password reset request failed.");
+      setError(
+        error instanceof Error
+          ? error.message
+          : "Password reset request failed.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -39,12 +44,18 @@ export function ForgotPassword() {
           <span className="mx-auto grid size-12 place-items-center rounded-xl bg-primary text-sm font-extrabold text-primary-foreground">
             {appBranding.logoText}
           </span>
-          <h1 className="mt-4 text-2xl font-bold text-foreground">Reset password</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Enter your workspace email.</p>
+          <h1 className="mt-4 text-2xl font-bold text-foreground">
+            Reset password
+          </h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Enter your workspace email.
+          </p>
         </div>
 
         <form className="grid gap-4" onSubmit={handleSubmit}>
-          {sent ? <Alert title="Check your email">{resetRequestedMessage}</Alert> : null}
+          {sent ? (
+            <Alert title="Request received">{resetRequestedMessage}</Alert>
+          ) : null}
           <Input
             autoComplete="email"
             error={error ?? undefined}
@@ -57,9 +68,12 @@ export function ForgotPassword() {
             value={email}
           />
           <Button type="submit" className="mt-2 w-full" disabled={submitting}>
-            {submitting ? "Sending..." : "Send reset link"}
+            {submitting ? "Sending..." : "Request reset"}
           </Button>
-          <Link className="rounded-xl px-4 py-2 text-center text-sm font-bold text-muted-foreground hover:bg-muted hover:text-foreground" to="/login">
+          <Link
+            className="rounded-xl px-4 py-2 text-center text-sm font-bold text-muted-foreground hover:bg-muted hover:text-foreground"
+            to="/login"
+          >
             Back to sign in
           </Link>
         </form>

@@ -1,3 +1,5 @@
+> Historical reference from before the Express/SQLite rewrite. For current scope and commands, see [README](../README.md) and [the active foundation plan](FOUNDATION_PLAN.md). The full earlier implementation is retained in Git tag `legacy/dotnet-postgres`.
+
 # Creator-Style App Support Roadmap
 
 This document captures the capabilities implied by the Order Bridge sample Zoho Creator application. The exported `.ds` file was a reference artifact only and should not be stored in this repository because Creator exports may contain connection names, credentials, tokens, customer data, or other sensitive operational details.

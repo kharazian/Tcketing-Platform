@@ -211,6 +211,28 @@ test("anonymous and ungranted users cannot access ticket data", async ({
   ];
   for (const path of paths)
     expect((await request.get(path)).status()).toBe(401);
+  const admin = await browser.newContext({ baseURL: "http://127.0.0.1:5176" });
+  const email = `ungranted-${crypto.randomUUID()}@example.test`;
+  const password = `Test-${crypto.randomUUID()}!`;
+  await admin.request.post("/api/auth/login", {
+    data: {
+      email: env.BOOTSTRAP_ADMIN_EMAIL,
+      password: env.BOOTSTRAP_ADMIN_PASSWORD,
+    },
+  });
+  const created = await admin.request.post("/api/users", {
+    data: {
+      name: "Ungrant test",
+      email,
+      password,
+      roleIds: [],
+      departmentIds: [],
+      groupIds: [],
+      isActive: true,
+    },
+  });
+  expect(created.status()).toBe(201);
+  const account = await created.json();
   const context = await browser.newContext({
     baseURL: "http://127.0.0.1:5176",
   });
@@ -218,10 +240,7 @@ test("anonymous and ungranted users cannot access ticket data", async ({
     expect(
       (
         await context.request.post("/api/auth/login", {
-          data: {
-            email: "viewer.demo@company.test",
-            password: "DemoUser!2026",
-          },
+          data: { email, password },
         })
       ).ok(),
     ).toBeTruthy();
@@ -235,6 +254,16 @@ test("anonymous and ungranted users cannot access ticket data", async ({
       ).status(),
     ).toBe(403);
   } finally {
+    await admin.request.put(`/api/users/${account.id}`, {
+      data: {
+        ...account,
+        roleIds: [],
+        departmentIds: [],
+        groupIds: [],
+        isActive: false,
+      },
+    });
+    await admin.close();
     await context.close();
   }
 });

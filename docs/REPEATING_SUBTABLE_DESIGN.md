@@ -1,3 +1,5 @@
+> Historical reference from before the Express/SQLite rewrite. For current scope and commands, see [README](../README.md) and [the active foundation plan](FOUNDATION_PLAN.md). The full earlier implementation is retained in Git tag `legacy/dotnet-postgres`.
+
 # Repeating Table / Sub-Table Design
 
 Status: foundation, child-row display, inline child-row create/edit/delete, and grid controls added.

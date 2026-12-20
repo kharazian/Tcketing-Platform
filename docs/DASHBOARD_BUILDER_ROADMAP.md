@@ -1,3 +1,5 @@
+> Historical reference from before the Express/SQLite rewrite. For current scope and commands, see [README](../README.md) and [the active foundation plan](FOUNDATION_PLAN.md). The full earlier implementation is retained in Git tag `legacy/dotnet-postgres`.
+
 # Dashboard Builder UX Roadmap
 
 Implement and verify these increments in order. Each increment must preserve backend permissions, saved-definition bounds, keyboard fallbacks, and legacy dashboards.

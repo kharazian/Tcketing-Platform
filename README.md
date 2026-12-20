@@ -1,57 +1,74 @@
 # Ticketing Platform
 
-Independent application foundation: OBP appearance and shared services, selected UniOps Sales table behavior, ABP-inspired service/entity contracts and shadcn-style accessible components. React + TypeScript + Tailwind CSS + ASP.NET Core .NET 10.
+A focused ticketing foundation with the OBP theme and reusable UniOps Sales patterns. **Express 5 + TypeScript + SQLite**, React and Tailwind CSS. Requires only Node/npm; use the Node version in `.nvmrc`.
 
-Phase one reads legacy tickets; phase two will migrate and manage tickets here. Only synthetic Demo ticket data is currently implemented. No live Oracle connection or native ticket creation is claimed.
-
-## Quick start
+## Run
 
 ```bash
-cd /home/amir/ticketing-platform
-./scripts/dev.sh
-```
-
-This starts only this project's local infrastructure, applies migrations, and launches the API and UI. Stop with Ctrl+C. See the ignored `.env` for bootstrap login credentials.
-
-## Local start
-
-Prerequisites: nvm/Node (see .nvmrc), .NET 10 SDK, Docker Compose.
-
-The initial local .env has already been generated with isolated credentials. For another checkout run `python3 scripts/setup-local.py`. It refuses to overwrite existing credentials. Bootstrap email/password are in that ignored file.
-
-```bash
-nvm use
-python3 scripts/setup-local.py
-docker compose up -d postgres redis
-./scripts/migrate.sh
-```
-
-In two terminals:
-
-```bash
-dotnet run --project src/api/TicketingPlatform.Api.csproj
-```
-
-```bash
-cd src/app
+nvm install
 npm ci
-npm run dev
+./run.sh
 ```
 
-Open http://localhost:5176. API: http://localhost:5082. PostgreSQL: 55434. Redis: 6381. The stack has its own Compose project and volumes. Log in with BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD from .env. Other users and roles require the platform database; grant tickets.view, tickets.export and tickets.annotate explicitly as appropriate.
+Open **http://127.0.0.1:5082**. `run.sh` builds the frontend and starts Express, which serves the UI and API together. On Windows use `run.cmd`. The cross-platform equivalent after installing dependencies is `npm start`.
 
-The ticket source is explicitly marked as demonstration data; it has no write interface. Production startup rejects Demo. Internal notes are stored separately in PostgreSQL with audit events. CSV export is audited and therefore requires PostgreSQL too.
+On the first run, `.env` is created with a random administrator password. Open that file locally for `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD`. Setup leaves an existing `.env` unchanged. There are no fixed demonstration account passwords. The database and tables are created automatically.
+
+## Develop
+
+```bash
+./dev.sh
+# or, on Windows: dev.cmd
+# cross-platform: npm run dev
+```
+
+UI: **http://127.0.0.1:5176**. API: **http://127.0.0.1:5082**. React updates through Vite; backend TypeScript changes restart the API. Ctrl+C stops both processes. `scripts/dev.sh` remains a compatibility entry point.
+
+For separate terminals: `npm run dev:api` and `npm --prefix src/app run dev`. Restart after editing `.env`.
+
+## What works
+
+- Cookie login/logout, users, active/inactive roles, permission editor and password reset by an administrator.
+- Real current-user profile and password change; existing sessions are revoked after a password change/reset.
+- Branding, local theme preferences, locale/timezone settings, private notifications and read/unread preferences.
+- Transactional audit with filtering/CSV and request logs excluding bodies, credentials and query values.
+- Ticket dashboard, filters, paging/sorting, accessible details, persistent internal notes, reports, CSV and shared refresh controls.
+- Responsive mobile cards, light/dark theme, keyboard controls and reusable shared components.
+
+Tickets currently come from **48 synthetic Demo records**. An Oracle or other legacy adapter has not been connected. Source tickets remain read-only; notes are stored separately. CSV exports all matching pages, up to 10,000 records.
+
+Advanced Form/Dashboard/Report Builders, workflow, printing and external integration operations are outside the focused rewrite and have no active routes. Reference frontend code remains in the repository. The prior full backend, database migrations and deployment setup are preserved at Git tag **`legacy/dotnet-postgres`**.
+
+## Data and backup
+
+`data/ticketing.sqlite` stores users, hashed passwords, sessions, settings, notes, notifications and audit. `SQLITE_PATH` selects another local file. Keep this directory on persistent local storage. SQLite runs in WAL mode with foreign keys, a busy timeout and versioned migrations.
+
+```bash
+npm run backup
+# optional destination, which must not already exist:
+npm run backup -- /path/to/backup.sqlite
+```
+
+Backups use SQLite's consistent backup API and include committed WAL contents. To restore, stop the app, preserve the current database and its `-wal`/`-shm` companions together, then start using a restored backup in a **new directory** through `SQLITE_PATH`. API tests reopen a backup and check its integrity and notes. Protect backup files as account data.
+
+Existing PostgreSQL data has **not** been automatically imported or deleted. Existing credentials in `.env` are reused for initializing an empty SQLite database; editing them later never resets an existing account. No legacy database volumes or unrelated services are removed.
+
+Password recovery in local mode writes a private JSON message with a one-use, one-hour token under `data/local-mail/`; use that token with `/reset-password?token=...`. No SMTP transport is implemented in this rewrite. In production the public forgot-password endpoint does not deliver mail; use the administrator reset flow until a transport is integrated.
 
 ## Verify
 
 ```bash
-cd src/app
 npm test
 npm run build
-cd ../..
-dotnet run --project src/api.Tests/TicketingPlatform.Api.Tests.csproj
+# once per machine, install Chromium and its normal OS libraries:
+npx --prefix src/app playwright install chromium
+npm run test:e2e
 ```
 
-Browser acceptance and current review evidence: docs/VERIFICATION.md. Architecture/feature ownership and remaining work: docs/FOUNDATION_PLAN.md. Reused source: docs/SOURCE_PROVENANCE.md.
+Root `npm ci` installs frontend dependencies through `postinstall`. API tests use isolated memory/temporary SQLite databases and require no external service. Active browser suites cover the focused core and tickets. Older builder browser specs are retained as reference and excluded from the active Playwright configuration.
 
-Inherited OBP documentation remains as reference and may mention the old project's ports or scope. This README and FOUNDATION_PLAN take precedence for the new product. Existing administrative and builder implementations are retained but only the focused base/ticketing navigation is shown.
+See [FOUNDATION_PLAN.md](docs/FOUNDATION_PLAN.md) for architecture, [VERIFICATION.md](docs/VERIFICATION.md) for actual validation, and [SOURCE_PROVENANCE.md](docs/SOURCE_PROVENANCE.md) for reused ideas. Other inherited versioned documents are historical reference.
+
+## Optional hosting
+
+`npm start` serves one application process. Configure `API_HOST`, `API_PORT` and `APP_ORIGINS` for its exact address. Keep the SQLite directory persistent. An HTTPS demonstration deployment uses `NODE_ENV=production`, `ALLOW_DEMO=true` and the exact HTTPS origin in `APP_ORIGINS`; cookies are Secure in production. This is an explicit sample-data deployment, not acceptance of a real ticket source.

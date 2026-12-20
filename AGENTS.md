@@ -1,16 +1,14 @@
 # Ticketing Platform
 
-Read README.md and docs/FOUNDATION_PLAN.md before implementation. This is an independent local application derived from OBP with selected UniOps Sales components. Do not edit either source project.
+Read README.md and docs/FOUNDATION_PLAN.md before implementation. The active stack is React + TypeScript + Tailwind CSS, Express 5 + TypeScript, and SQLite using node:sqlite. Node is pinned in .nvmrc. No containers, Redis, .NET SDK or database server is required.
 
-- React + TypeScript + Tailwind CSS frontend, ASP.NET Core .NET 10 backend, PostgreSQL for platform-owned data.
-- Keep all pages responsive at 360px, tablet and desktop; mobile ticket lists use cards. Use semantic tokens for light/dark themes and keyboard-accessible controls.
-- Small reusable components and composition first. Use inheritance for stable backend contracts (audited entities and authorized application services), not a giant base class.
-- Thin endpoints -> application services -> provider/repository interfaces. Services enforce permissions even when called by jobs or other services. One transaction per logical write, including audit.
-- Legacy tickets are strictly read-only in phase one. Store annotations only in the platform database, keyed by source + opaque external identifier. Never add a write method to the read-only source interface.
-- No source SQL, database credentials or provider-specific clients in UI code. No arbitrary SQL endpoints. Additional database providers must declare capabilities and have contract tests; only Demo currently exists.
-- No new organization-management or multi-company UI. Retain inherited default-workspace isolation internally without assuming a future organizational product model.
-- Preserve inherited features and tests. Finance, purchasing and inventory stay outside this repository's active scope.
-- No production deployment until a real provider is reviewed, demo mode is disabled, and authentication/backup/deployment acceptance is complete.
-- Frontend: cd src/app && npm ci && npm test && npm run build.
-- Backend: dotnet run --project src/api.Tests/TicketingPlatform.Api.Tests.csproj.
-- Browser integration tests require only this project's local services and use disposable generated fixture records.
+- Keep all pages responsive at 360px, tablet and desktop, with semantic light/dark tokens and keyboard-accessible controls.
+- Small reusable components and composition first. Thin routes call application services; services check permissions before reading or writing, including when called outside HTTP.
+- SQLite writes and their audit events share one synchronous transaction. Prepare asynchronous work (such as password hashing) before entering it. Use bound SQL parameters and allowlisted identifiers only.
+- Current scope: authentication, users/roles, branding/localization, notifications, audit/request logs, read-only tickets, internal notes and ticket reports. Advanced builders, workflows, integrations and organization management are outside this focused rewrite.
+- Legacy source adapters expose no write method. Notes live only in the platform database, keyed by source and opaque external ID. Only Demo is implemented; do not imply Oracle is connected.
+- Keep internal SQLite storage separate from external source providers. Never put SQL, credentials or provider clients in the UI.
+- Preserve session revocation, cookie/origin protections, service authorization, concurrency stamps, last-administrator protection and payload-safe logs.
+- Preserve the original UniOps and OBP repositories. The previous full .NET/PostgreSQL implementation is retained in Git tag legacy/dotnet-postgres. Dormant advanced frontend source remains reference material and is not an active feature.
+- npm ci installs root and frontend dependencies. npm run dev runs API watch + Vite. npm start builds and serves the application with Express. npm test runs API and frontend unit tests. npm run test:e2e runs the active browser acceptance suite.
+- Never remove existing database files or overwrite .env during setup. npm run backup uses SQLite's backup API; never copy an active SQLite file while ignoring its WAL.

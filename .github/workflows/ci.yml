@@ -1,49 +1,28 @@
 name: CI
-
 on:
   pull_request:
   push:
-    branches:
-      - main
-      - dev
-
+    branches: [main, dev]
 jobs:
-  frontend:
+  verify:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: src/app
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version-file: ".nvmrc"
+          node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: src/app/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            src/app/package-lock.json
       - run: npm ci
+      - run: npm run setup
       - run: npm test
       - run: npm run build
-
-  backend:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - run: npx --prefix src/app playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
         with:
-          dotnet-version: "10.0.x"
-      - run: dotnet restore src/api/TicketingPlatform.Api.csproj
-      - run: dotnet run --project src/api.Tests/TicketingPlatform.Api.Tests.csproj
-      - run: dotnet build src/api/TicketingPlatform.Api.csproj --configuration Release --no-restore
-
-  docker:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Render deployment Compose config
-        run: docker compose --profile migrate --env-file deploy/env/stage.env.example -f deploy/compose.yml -f deploy/compose.stage.example.yml -f deploy/compose.proxy.yml config
-      - name: Build API image
-        run: docker build -t open-business-platform-api:ci src/api
-      - name: Build API migrator image
-        run: docker build --target migrator -t open-business-platform-api-migrator:ci src/api
-      - name: Build web image
-        run: docker build -t open-business-platform-web:ci src/app
+          name: browser-failure-artifacts
+          path: src/app/test-results

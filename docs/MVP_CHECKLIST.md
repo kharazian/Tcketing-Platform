@@ -1,3 +1,5 @@
+> Historical reference from before the Express/SQLite rewrite. For current scope and commands, see [README](../README.md) and [the active foundation plan](FOUNDATION_PLAN.md). The full earlier implementation is retained in Git tag `legacy/dotnet-postgres`.
+
 # MVP Checklist
 
 Use this checklist to track V1 delivery. V1 is complete for the current repository: setup, database/auth foundations, Users & Access, persisted form list/create, backend-owned draft metadata and field-builder UI, form publishing, authenticated record submission, record list/detail, record edit/delete, V1 record permissions, browser print, audit logs for core form/record actions, and startup demo data are implemented.

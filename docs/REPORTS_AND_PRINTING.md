@@ -1,3 +1,5 @@
+> Historical reference from before the Express/SQLite rewrite. For current scope and commands, see [README](../README.md) and [the active foundation plan](FOUNDATION_PLAN.md). The full earlier implementation is retained in Git tag `legacy/dotnet-postgres`.
+
 # Reports and Printing
 
 Status: V1 browser print is implemented for record list/detail pages. V2 provides saved list reports, execution, CSV, charts, dashboards, and browser print. V10 adds permission-safe one-hop lookup fields to the existing list-report builder and shared run/export/print path without changing schema version or adding a migration.

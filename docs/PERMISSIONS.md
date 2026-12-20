@@ -1,3 +1,5 @@
+> Historical reference from before the Express/SQLite rewrite. For current scope and commands, see [README](../README.md) and [the active foundation plan](FOUNDATION_PLAN.md). The full earlier implementation is retained in Git tag `legacy/dotnet-postgres`.
+
 # Permission Model
 
 Status: V9 task 004 layers typed, deny-overrides enterprise policies over the existing role, form scope, report, workflow, and field permission model without changing existing grants.

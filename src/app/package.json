@@ -9,10 +9,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "quality:dashboard": "node scripts/check-dashboard-bundle.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "test:e2e:dashboard": "playwright test e2e/dashboard-lifecycle.spec.ts",
     "preview": "vite preview",
     "test:ticketing": "vitest run src/features/ticketing src/components/shared",
     "test:e2e:ticketing": "playwright test e2e/ticketing-foundation.spec.ts"
@@ -30,7 +28,7 @@
     "lucide-react": "latest",
     "react": "latest",
     "react-dom": "latest",
-    "react-router-dom": "7.18.2",
+    "react-router-dom": "7.18.8",
     "tailwind-merge": "^3.5.0"
   },
   "devDependencies": {
@@ -43,7 +41,7 @@
     "jsdom": "^25.0.1",
     "tailwindcss": "latest",
     "typescript": "latest",
-    "vite": "8.2.2",
+    "vite": "8.4.4",
     "vitest": "^4.1.7"
   }
 }

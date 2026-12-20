@@ -37,3 +37,10 @@ docs/superpowers/
 # Python helper bytecode
 __pycache__/
 *.py[cod]
+
+# Local SQLite data, mail and consistent backups
+data/
+backups/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm

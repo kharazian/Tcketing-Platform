@@ -1,3 +1,5 @@
+> Historical reference from before the Express/SQLite rewrite. For current scope and commands, see [README](../README.md) and [the active foundation plan](FOUNDATION_PLAN.md). The full earlier implementation is retained in Git tag `legacy/dotnet-postgres`.
+
 # UI Specification
 
 The real `/compliance` route is a permission-aware enterprise administration surface for operational posture and audit review. It uses shared app components and localization helpers. `/theme` audit pages remain sample-data playgrounds and do not query compliance APIs.

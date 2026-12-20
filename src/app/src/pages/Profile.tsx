@@ -1,51 +1,106 @@
-import { Mail, MapPin, ShieldCheck } from "lucide-react";
-import { Badge } from "../components/ui/Badge";
-import { Card } from "../components/ui/Card";
+import { useRef, useState, type FormEvent } from "react";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardContent,
+} from "../components/ui/Card";
+import { PageHeader } from "../components/ui/PageHeader";
+import { Input } from "../components/ui/Input";
 import { Button } from "../components/ui/Button";
-
 export function Profile() {
+  const { user, signOut } = useAuth();
+  const navigate = useNavigate();
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+  const busy = useRef(false);
+  async function change(event: FormEvent) {
+    event.preventDefault();
+    if (busy.current) return;
+    busy.current = true;
+    setPending(true);
+    setError("");
+    try {
+      const response = await fetch("/api/profile/password", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      if (!response.ok) {
+        const body = await response.json();
+        throw new Error(body.message ?? "Password change failed.");
+      }
+      await signOut();
+      navigate("/login");
+    } catch (value) {
+      setError(
+        value instanceof Error ? value.message : "Password change failed.",
+      );
+    } finally {
+      busy.current = false;
+      setPending(false);
+    }
+  }
   return (
-    <div className="grid gap-6">
-      <Card className="overflow-hidden">
-        <div className="h-28 bg-gradient-to-r from-primary/30 via-indigo-soft to-amber-soft" />
-        <div className="px-6 pb-6">
-          <div className="-mt-10 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div className="flex items-end gap-4">
-              <span className="grid size-20 place-items-center rounded-2xl border-4 border-card bg-primary text-2xl font-extrabold text-primary-foreground">
-                AC
-              </span>
-              <div className="pb-1">
-                <h1 className="text-2xl font-bold text-foreground">Admin Console</h1>
-                <p className="text-muted-foreground">Platform administrator</p>
-              </div>
-            </div>
-            <Button variant="outline">Edit profile</Button>
-          </div>
-
-          <div className="mt-6 grid gap-4 md:grid-cols-3">
-            {[
-              { label: "Email", value: "admin@company.test", icon: Mail },
-              { label: "Location", value: "Toronto, Canada", icon: MapPin },
-              { label: "Access", value: "Owner", icon: ShieldCheck }
-            ].map((item) => {
-              const Icon = item.icon;
-
-              return (
-                <div className="rounded-xl border border-border bg-muted/55 p-4" key={item.label}>
-                  <Icon className="size-5 text-primary" />
-                  <p className="mt-3 text-sm font-bold text-muted-foreground">{item.label}</p>
-                  <p className="mt-1 font-bold text-foreground">{item.value}</p>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="mt-6 flex flex-wrap gap-2">
-            <Badge variant="success">MFA enabled</Badge>
-            <Badge variant="info">Admin</Badge>
-            <Badge>Last login today</Badge>
-          </div>
-        </div>
+    <div className="grid min-w-0 gap-6">
+      <PageHeader
+        title="Profile"
+        description="Your account and sign-in settings."
+      />
+      <Card>
+        <CardHeader>
+          <CardTitle>{user?.name}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <p className="break-all text-muted-foreground">{user?.email}</p>
+          <p className="mt-2 text-sm">
+            Roles: {user?.roles.join(", ") || "None"}
+          </p>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Change password</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <form
+            className="grid max-w-lg gap-4"
+            onSubmit={(event) => void change(event)}
+          >
+            <Input
+              label="Current password"
+              type="password"
+              autoComplete="current-password"
+              required
+              value={currentPassword}
+              onChange={(event) => setCurrentPassword(event.target.value)}
+            />
+            <Input
+              label="New password"
+              type="password"
+              autoComplete="new-password"
+              required
+              minLength={12}
+              maxLength={256}
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+              help="At least 12 characters. You will sign in again after saving."
+            />
+            {error && (
+              <p role="alert" className="text-sm text-danger">
+                {error}
+              </p>
+            )}
+            <Button type="submit" disabled={pending}>
+              {pending ? "Saving…" : "Change password"}
+            </Button>
+          </form>
+        </CardContent>
       </Card>
     </div>
   );
