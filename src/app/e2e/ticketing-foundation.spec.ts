@@ -926,3 +926,166 @@ test("Sales search panel applies enum, empty and date-range conditions and keeps
     .click();
   await expect(pager.getByRole("status")).toHaveText("1–8 of 8");
 });
+
+test("ticket ownership charts reconcile source intervals and export the same read-only history", async ({
+  page,
+}) => {
+  await login(page);
+  await page.goto("/tickets?ticket=legacy-7");
+  const responsePromise = page.waitForResponse((r) =>
+    r.url().endsWith("/tickets/legacy-7/ownership"),
+  );
+  await page
+    .getByRole("tab", { name: "Ownership & time", exact: true })
+    .click();
+  const response = await responsePromise;
+  expect(response.ok()).toBe(true);
+  const report = await response.json();
+  expect(report.isDemo).toBe(true);
+  expect(report.timeBasis).toBe("calendar");
+  expect(
+    report.people.reduce((sum: number, p: any) => sum + p.durationMs, 0),
+  ).toBe(report.ownedMs);
+  expect(
+    report.teams.reduce((sum: number, p: any) => sum + p.durationMs, 0),
+  ).toBe(report.ownedMs);
+  expect(report.ownedMs + report.stoppedMs + report.unknownMs).toBe(
+    report.elapsedMs,
+  );
+  expect(report.stoppedMs).toBeGreaterThan(0);
+  const region = page.getByRole("region", {
+    name: "Ownership report for INC-10407",
+    exact: true,
+  });
+  await expect(
+    region.getByText(
+      "Sample assignment history. The legacy database is not connected.",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(
+    region.getByRole("table", { name: "Time by person", exact: true }),
+  ).toBeVisible();
+  await expect(
+    region.getByRole("table", { name: "Time by support team", exact: true }),
+  ).toBeVisible();
+  await expect(
+    region
+      .getByRole("list", { name: "Assignment intervals" })
+      .getByRole("listitem"),
+  ).toHaveCount(report.segments.length);
+  const file = page.waitForEvent("download");
+  await region
+    .getByRole("button", { name: "Export ownership CSV", exact: true })
+    .click();
+  const download = await file;
+  expect(download.suggestedFilename()).toBe("ticket-ownership.csv");
+  const stream = await download.createReadStream(),
+    chunks: Buffer[] = [];
+  for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
+  const csv = Buffer.concat(chunks).toString("utf8");
+  expect(csv).toContain("Elapsed seconds");
+  expect(csv.trim().split("\r\n")).toHaveLength(report.segments.length + 1);
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("dialog", { name: "Ticket details" }),
+  ).toHaveCount(0);
+  await page.goto("/ticket-reports");
+  await page
+    .getByRole("button", { name: "Ownership time", exact: true })
+    .click();
+  const search = page.getByRole("textbox", {
+    name: "Find ticket for ownership report",
+    exact: true,
+  });
+  await search.fill("INC-10407");
+  await search.press("Enter");
+  const table = page.getByRole("table", {
+    name: "Tickets for ownership reports",
+    exact: true,
+  });
+  await expect(table.getByRole("row")).toHaveCount(2);
+  await table.getByRole("row").nth(1).click();
+  await expect(region).toBeVisible();
+  await expect(table).toHaveCount(0);
+  await page.setViewportSize({ width: 360, height: 900 });
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(360);
+  await expect(
+    region.getByRole("table", { name: "Time by person", exact: true }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: "test-results/ticket-ownership-mobile.png",
+    fullPage: true,
+  });
+  await page
+    .getByRole("button", { name: /Switch to dark|Toggle app theme|dark mode/i })
+    .first()
+    .click();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await page.screenshot({
+    path: "test-results/ticket-ownership-dark-mobile.png",
+    fullPage: true,
+  });
+  await page
+    .getByRole("button", { name: "Choose another ticket", exact: true })
+    .click();
+  await expect(table).toBeVisible();
+});
+
+test("ownership report distinguishes unavailable and partial history from unassigned time", async ({
+  page,
+}) => {
+  await login(page);
+  let mode = "unavailable";
+  await page.route(
+    "**/api/ticketing/tickets/legacy-1/ownership",
+    async (route) => {
+      const response = await route.fetch(),
+        report = await response.json();
+      if (mode === "unavailable") {
+        report.available = false;
+        report.reason = "This source does not provide assignment history.";
+        report.complete = false;
+        report.people = [];
+        report.teams = [];
+        report.segments = [];
+      } else {
+        report.complete = false;
+        report.unknownMs = 3600000;
+      }
+      await route.fulfill({ response, json: report });
+    },
+  );
+  await page.goto("/tickets?ticket=legacy-1");
+  await page
+    .getByRole("tab", { name: "Ownership & time", exact: true })
+    .click();
+  const region = page.getByRole("region", {
+    name: "Ownership report for INC-10401",
+    exact: true,
+  });
+  await expect(
+    region.getByRole("heading", {
+      name: "Assignment history unavailable",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    region.getByRole("table", { name: "Time by person", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    region.getByRole("button", { name: "Export ownership CSV", exact: true }),
+  ).toBeDisabled();
+  mode = "partial";
+  await region
+    .getByRole("button", { name: "Refresh ownership report", exact: true })
+    .click();
+  await expect(
+    region.getByText(/Partial history: 1h has no reliable ownership record/),
+  ).toBeVisible();
+  await expect(
+    region.getByRole("table", { name: "Time by person", exact: true }),
+  ).toBeVisible();
+});

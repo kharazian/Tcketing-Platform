@@ -258,6 +258,8 @@ test("services enforce permissions before consulting a source", async () => {
       () => service.list(actor, {}),
       () => service.meta(actor),
       () => service.suggest(actor, { field: "requester" }),
+      () => service.ownership(actor, "1"),
+      () => service.exportOwnership(actor, "1"),
       () => service.detail(actor, "1"),
       () => service.summary(actor, {}),
       () => service.descriptor(actor),
@@ -472,7 +474,7 @@ test("SQLite migration is repeatable and accounts, notes, settings and sessions 
     );
     assert.equal(
       f.store.get("SELECT count(*) AS n FROM schema_migrations")!.n,
-      1,
+      2,
     );
   } finally {
     await f.close();
@@ -1173,5 +1175,154 @@ test("Sales metadata and suggestions enforce access and reject unsupported query
     assert.equal(f.store.get("SELECT count(*) AS n FROM demo_tickets")!.n, 48);
   } finally {
     await f.close();
+  }
+});
+
+test("ownership report and CSV enforce permissions, label synthetic data, reconcile time and preserve source records", async () => {
+  const f = await fixture();
+  try {
+    const path = "/api/ticketing/tickets/legacy-1/ownership";
+    assert.equal((await f.request(path)).status, 401);
+    assert.equal((await f.request(path + ".csv")).status, 401);
+    const cookie = await f.login();
+    const before = await (
+      await f.request(
+        "/api/ticketing/tickets/legacy-1",
+        "GET",
+        undefined,
+        cookie,
+      )
+    ).json();
+    const report = await (
+      await f.request(path, "GET", undefined, cookie)
+    ).json();
+    assert.equal(report.available, true);
+    assert.equal(report.isDemo, true);
+    assert.equal(report.timeBasis, "calendar");
+    assert.equal(report.complete, true);
+    assert.ok(report.people.length > 1);
+    assert.ok(report.teams.length > 1);
+    assert.ok(report.waitingMs > 0);
+    assert.equal(
+      report.people.reduce((sum: number, row: any) => sum + row.durationMs, 0),
+      report.ownedMs,
+    );
+    assert.equal(
+      report.ownedMs + report.stoppedMs + report.unknownMs,
+      report.elapsedMs,
+    );
+    const snapshot = f.store.get(
+      "SELECT value FROM demo_ticket_history WHERE ticket_id=?",
+      "legacy-1",
+    )!.value;
+    await f.request(path, "GET", undefined, cookie);
+    assert.equal(
+      f.store.get(
+        "SELECT value FROM demo_ticket_history WHERE ticket_id=?",
+        "legacy-1",
+      )!.value,
+      snapshot,
+    );
+    const output = await f.request(path + ".csv", "GET", undefined, cookie);
+    assert.equal(output.status, 200);
+    const text = await output.text();
+    assert.match(text, /Elapsed seconds/);
+    assert.match(text, /Sample history/);
+    assert.match(text, /Yes/);
+    assert.equal(text.trim().split("\r\n").length, report.segments.length + 1);
+    assert.ok(
+      f.store.get(
+        "SELECT id FROM audit WHERE action='ticket_ownership_exported'",
+      ),
+    );
+    assert.deepEqual(
+      await (
+        await f.request(
+          "/api/ticketing/tickets/legacy-1",
+          "GET",
+          undefined,
+          cookie,
+        )
+      ).json(),
+      before,
+    );
+    assert.equal(
+      (
+        await f.request(
+          "/api/ticketing/tickets/missing/ownership",
+          "GET",
+          undefined,
+          cookie,
+        )
+      ).status,
+      404,
+    );
+    const { user } = await roleAndUser(f, cookie, ["tickets.view"]);
+    const reader = await f.login(user.email);
+    assert.equal((await f.request(path, "GET", undefined, reader)).status, 200);
+    assert.equal(
+      (await f.request(path + ".csv", "GET", undefined, reader)).status,
+      403,
+    );
+  } finally {
+    await f.close();
+  }
+});
+
+test("migration 2 upgrades an existing version-1 store without replacing tickets, notes or accounts", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "ticketing-history-upgrade-"));
+  const path = join(directory, "app.sqlite");
+  let f = await fixture(path);
+  try {
+    const cookie = await f.login();
+    await f.request(
+      "/api/ticketing/tickets/legacy-1/notes",
+      "POST",
+      { body: "Keep this note" },
+      cookie,
+    );
+    const ticket = f.store.get(
+      "SELECT value FROM demo_tickets WHERE id=?",
+      "legacy-1",
+    )!.value;
+    const userCount = f.store.get("SELECT count(*) AS n FROM users")!.n;
+    // This isolated test database models the pre-feature v1 schema.
+    f.store.transaction(() => {
+      f.store.db.exec(
+        "DROP TABLE demo_ticket_history; DELETE FROM schema_migrations WHERE version=2;",
+      );
+    });
+    await f.close();
+    f = await fixture(path);
+    assert.equal(
+      f.store.get("SELECT value FROM demo_tickets WHERE id=?", "legacy-1")!
+        .value,
+      ticket,
+    );
+    assert.equal(f.store.get("SELECT count(*) AS n FROM users")!.n, userCount);
+    assert.equal(
+      f.store.get("SELECT body FROM ticket_notes")!.body,
+      "Keep this note",
+    );
+    assert.equal(
+      f.store.get("SELECT count(*) AS n FROM demo_ticket_history")!.n,
+      48,
+    );
+    const history = f.store.get(
+      "SELECT value FROM demo_ticket_history WHERE ticket_id=?",
+      "legacy-1",
+    )!.value;
+    await f.close();
+    f = await fixture(path);
+    assert.equal(
+      f.store.get(
+        "SELECT value FROM demo_ticket_history WHERE ticket_id=?",
+        "legacy-1",
+      )!.value,
+      history,
+    );
+  } finally {
+    await f.close();
+    rmSync(directory, { recursive: true, force: true });
   }
 });

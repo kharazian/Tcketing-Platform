@@ -63,3 +63,17 @@ Final verification:
 - Separate test listeners explicitly opt into Vite's multiple-process mode with `--bypass-lock`, retain strict distinct ports and use their own API proxy. The normal development listener remains available at 5176; tests never reused its local automatic-login API.
 
 No original UniOps files, live legacy records or existing database files were changed. Suggestions currently inspect at most 10,000 Demo-source records and return 50 values; grouped counts declare truncation beyond 1,000 groups. Financial totals, source editing, server-synchronized personal views and the entire Sales record-sheet framework are not claimed.
+
+## Per-ticket ownership reports — 2026-12-20
+
+Implemented the reusable ownership report in the ticket detail tab and searchable/paged report explorer. Calendar-time bars, person/team totals, waiting subsets, repeat visits, chronological intervals and timestamped CSV use validated read-only history. [TICKET_OWNERSHIP_REPORTS.md](TICKET_OWNERSHIP_REPORTS.md) defines the math, provider contract, synthetic fixtures and current support-team assumption.
+
+Verification:
+
+- Production TypeScript/Vite build passed.
+- **28 API/calculation tests passed**. New cases cover repeated ownership and stable IDs, independent team transfers, waiting/unassigned time, final closure and reopening, partial/missing coverage, same-instant event ordering, future events, equal display names, offset changes, zero-age tickets, malformed history and permission-controlled audited CSV. An isolated version-1 database upgrade test verifies existing snapshots, users and notes survive migration 2, and persisted Demo history remains unchanged after restart.
+- **262 frontend tests across 65 files passed**, including duration formatting.
+- All **14 active Chromium acceptance tests passed in one run** against an isolated SQLite file on API/UI ports 5094/5184. The two new cases check arithmetic reconciliation, chart tables and interval list, sample-data disclosure, CSV download, report search/selection, 360px and dark mobile layouts, and explicit unavailable/partial-history states. Existing Sales table, account, permissions, refresh and responsiveness coverage remained green.
+- Fresh local-browser inspection found no page runtime errors and no document horizontal overflow at 360px. Report cards adapt to their container, so desktop pages can show adjacent charts while the narrower sheet/mobile layouts stack them. Selecting a ticket collapses the picker, with a clear option to choose another.
+
+The source currently supplies synthetic Demo history only. No real legacy assignment history, Oracle connection, working-hours/SLA calculation, actual work effort or organizational-unit hierarchy is claimed. Unknown history is never counted as unassigned ownership. Open intervals are measured at the displayed/exported as-of timestamp.

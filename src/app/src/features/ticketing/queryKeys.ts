@@ -10,6 +10,7 @@ export function ticketQueryKeys(userId: string, workspaceId = "default") {
     report: (status: string) => [...scope, "report", status] as const,
     source: () => [...scope, "source"] as const,
     detail: (id: string) => [...scope, "detail", id] as const,
+    ownership: (id: string) => [...scope, "ownership", id] as const,
     notes: (id: string) => [...scope, "notes", id] as const,
   };
 }

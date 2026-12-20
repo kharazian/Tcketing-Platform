@@ -260,6 +260,21 @@ export async function createApplication(
   app.get("/api/ticketing/tickets/:id", async (req, res) =>
     res.json(await ticketing.detail(res.locals.actor, required(req.params.id))),
   );
+  app.get("/api/ticketing/tickets/:id/ownership", async (req, res) =>
+    res.json(
+      await ticketing.ownership(res.locals.actor, required(req.params.id)),
+    ),
+  );
+  app.get("/api/ticketing/tickets/:id/ownership.csv", async (req, res) =>
+    download(
+      res,
+      "ticket-ownership.csv",
+      await ticketing.exportOwnership(
+        res.locals.actor,
+        required(req.params.id),
+      ),
+    ),
+  );
   app.get("/api/ticketing/tickets/:id/notes", async (req, res) =>
     res.json(await ticketing.notes(res.locals.actor, required(req.params.id))),
   );

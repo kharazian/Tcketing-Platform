@@ -33,7 +33,7 @@ The DB directory, local mail sink, backups, .env and generated artifacts are ign
 
 ## Ticket source boundary
 
-TicketSource has descriptor/list/find/summarize only. Demo records are initialized once and remain stable across restart. Unknown provider selections fail startup. Oracle support requires an independent read-only adapter, reviewed schema/mapping and acceptance tests. The UI never supplies SQL.
+TicketSource exposes read-only descriptor/list/find/summarize and an optional ownership-history operation. Demo records are initialized once and remain stable across restart. Unknown provider selections fail startup. Oracle support requires an independent read-only adapter, reviewed schema/mapping and acceptance tests. The UI never supplies SQL.
 
 Platform notes are keyed by source + opaque external ticket ID. Annotation/export permissions are separate from view permission. CSV covers the filtered result across pages and retains the 10,000-row limit, formula escaping and UTF-8 BOM. Current resolved trend is grouped by updated date, as before; it is not a resolution-event history.
 
@@ -48,3 +48,7 @@ Real-source connection, PostgreSQL data import, external email, native ticket ed
 ## Ticket table interface
 
 Tickets compose the shared Sales-style DataTable, controlled Radix toolbar popovers/column menus, personal browser views, mobile cards and a scoped activity/status bar. Pagination stays outside the internal row scroll. Named views persist query, column layout and refresh interval per account/workspace; malformed preferences fall back safely and the older personal query is migrated. Browser-local persistence is explicit in the interface. The existing query fields remain compatible. Structured field filters, multi-sort and up to three nested groups are validated against a shared field declaration before the source is queried. Demo filtering/grouping/ordering occurs before paging; counts represent the whole filtered result and export follows the same query. Authenticated metadata and bounded suggestions drive the panel. The source read-only boundary is unchanged. See [the feature comparison](SALES_TABLE_PARITY.md).
+
+## Ownership reporting
+
+The shared per-ticket report appears in the detail sheet and the report explorer. An independent calculation service reads validated source snapshots and explicit coverage; it handles repeat ownership, waiting, resolved/reopened periods, calendar instants and unknown intervals without consulting platform audit as legacy history. Personal and support-team totals represent the same clock. Additive SQLite migration 2 stores only labeled, persistent Demo-history fixtures; no source ticket write operation or organization management is introduced. See [TICKET_OWNERSHIP_REPORTS.md](TICKET_OWNERSHIP_REPORTS.md).

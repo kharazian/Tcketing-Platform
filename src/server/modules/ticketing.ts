@@ -1,3 +1,9 @@
+import type {
+  OwnershipHistory,
+  OwnershipEvent,
+  OwnershipParty,
+} from "../../shared/ticketOwnership.ts";
+import { ownershipReport } from "./ownership.ts";
 import {
   ticketFields,
   validFilters,
@@ -108,6 +114,10 @@ export interface TicketSource {
     canWrite: false;
   };
   list(query: TicketQuery): TicketPage | Promise<TicketPage>;
+  ownershipHistory?(
+    id: string,
+    asOf: string,
+  ): OwnershipHistory | undefined | Promise<OwnershipHistory | undefined>;
   find(id: string): Ticket | undefined | Promise<Ticket | undefined>;
   summarize(
     query: TicketQuery,
@@ -181,7 +191,10 @@ export class DemoTicketSource implements TicketSource {
   private readonly store: Store;
   constructor(store: Store) {
     this.store = store;
-    if (store.get("SELECT id FROM demo_tickets LIMIT 1")) return;
+    if (store.get("SELECT id FROM demo_tickets LIMIT 1")) {
+      this.seedOwnershipHistory();
+      return;
+    }
     const subjects = [
       "VPN connection unavailable",
       "Access to shared reports",
@@ -238,6 +251,105 @@ export class DemoTicketSource implements TicketSource {
         );
       }
     });
+    this.seedOwnershipHistory();
+  }
+  private seedOwnershipHistory() {
+    const people = [
+      "Alex Morgan",
+      "Sam Taylor",
+      "Jordan Lee",
+      "Casey Wilson",
+      "Jamie Chen",
+      "Robin Patel",
+    ];
+    const person = (name: string | null): OwnershipParty | null =>
+      name ? { id: `demo-person:${name}`, name } : null;
+    this.store.transaction(() => {
+      for (const ticket of this.rows()) {
+        if (
+          this.store.get(
+            "SELECT ticket_id FROM demo_ticket_history WHERE ticket_id=?",
+            ticket.id,
+          )
+        )
+          continue;
+        const index = Number(ticket.id.match(/\d+$/)?.[0] ?? 1),
+          created = Date.parse(ticket.createdAt);
+        // These are explicitly synthetic fixtures, never reconstructed real history.
+        const span = Math.max(
+          1,
+          Math.min(
+            (90 + (index % 6) * 30) * 60000,
+            (Date.now() - created) * 0.8,
+          ),
+        );
+        const intake = { id: "demo-team:service-desk", name: "Service desk" };
+        const team = {
+          id: `demo-team:${ticket.category}`,
+          name: `${ticket.category} support`,
+        };
+        const states: Omit<OwnershipEvent, "id" | "sequence" | "at">[] = [
+          { person: null, team: intake, status: "open" },
+          {
+            person: person(people[index % people.length]),
+            team: intake,
+            status: "in_progress",
+          },
+          {
+            person: person(people[index % people.length]),
+            team,
+            status: "waiting",
+          },
+          {
+            person: person(people[(index + 1) % people.length]),
+            team,
+            status: "in_progress",
+          },
+          ...(index % 7 === 0
+            ? [
+                {
+                  person: person(people[(index + 1) % people.length]),
+                  team,
+                  status: "resolved" as const,
+                },
+                {
+                  person: person(people[index % people.length]),
+                  team: intake,
+                  status: "open" as const,
+                },
+              ]
+            : []),
+          { person: person(ticket.assignee), team, status: ticket.status },
+        ];
+        const events: OwnershipEvent[] = states.map((state, i) => ({
+          ...state,
+          id: `${ticket.id}:ownership:${i}`,
+          sequence: i,
+          at: new Date(
+            created + (span * i) / (states.length - 1),
+          ).toISOString(),
+        }));
+        this.store.run(
+          "INSERT INTO demo_ticket_history VALUES(?,?)",
+          ticket.id,
+          JSON.stringify(events),
+        );
+      }
+    });
+  }
+  ownershipHistory(id: string, asOf: string): OwnershipHistory | undefined {
+    const ticket = this.find(id),
+      stored = this.store.get(
+        "SELECT value FROM demo_ticket_history WHERE ticket_id=?",
+        id,
+      );
+    return ticket && stored
+      ? {
+          coverageFrom: ticket.createdAt,
+          coverageUntil: asOf,
+          events: JSON.parse(stored.value),
+        }
+      : undefined;
   }
   private rows(): Ticket[] {
     return this.store
@@ -370,6 +482,71 @@ export class TicketingService {
     const ticket = await this.source.find(id);
     if (!ticket) throw new HttpError(404, "Ticket not found.");
     return ticket;
+  }
+  async ownership(actor: Actor | null, id: string) {
+    const ticket = await this.detail(actor, id);
+    const asOf = new Date().toISOString();
+    const history = await this.source.ownershipHistory?.(id, asOf);
+    return ownershipReport(
+      ticket,
+      history,
+      asOf,
+      this.source.descriptor.isDemo,
+    );
+  }
+  async exportOwnership(actor: Actor | null, id: string) {
+    authorize(actor, "tickets.export");
+    const report = await this.ownership(actor, id);
+    if (!report.available)
+      throw new HttpError(
+        400,
+        report.reason ?? "Assignment history is unavailable.",
+      );
+    const contents = csv([
+      [
+        "Ticket",
+        "From",
+        "To",
+        "Person",
+        "Team",
+        "Status",
+        "Coverage",
+        "Elapsed seconds",
+        "As of",
+        "Sample history",
+      ],
+      ...report.segments.map((segment) => [
+        report.ticketNumber,
+        segment.from,
+        segment.to,
+        segment.kind === "unknown"
+          ? "Unknown"
+          : (segment.person?.name ?? "Unassigned"),
+        segment.kind === "unknown"
+          ? "Unknown"
+          : (segment.team?.name ?? "No team recorded"),
+        segment.status ?? "Unknown",
+        segment.kind,
+        segment.durationMs / 1000,
+        report.asOf,
+        report.isDemo ? "Yes" : "No",
+      ]),
+    ]);
+    this.store.transaction(() =>
+      this.store.audit(
+        actor.id,
+        "ticket_ownership_exported",
+        "TicketExport",
+        randomUUID(),
+        {
+          source: this.source.descriptor.key,
+          externalTicketId: id,
+          count: report.segments.length,
+          isDemo: report.isDemo,
+        },
+      ),
+    );
+    return contents;
   }
   async notes(actor: Actor | null, id: string) {
     await this.detail(actor, id);

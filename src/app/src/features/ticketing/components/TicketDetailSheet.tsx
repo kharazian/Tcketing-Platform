@@ -1,3 +1,4 @@
+import { TicketOwnershipReport } from "./TicketOwnershipReport";
 import { useTicketQueryKeys } from "../useTicketQueryKeys";
 import { useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
@@ -68,12 +69,13 @@ function TicketDetail({ id }: { id: string }) {
       </div>
       <Tabs.Root value={tab} onValueChange={setTab}>
         <Tabs.List
-          className="mb-5 flex gap-2 border-b border-border"
+          className="mb-5 flex flex-wrap gap-1 border-b border-border"
           aria-label="Ticket sections"
         >
           {[
             ["overview", "Overview"],
             ["notes", "Internal notes"],
+            ["ownership", "Ownership & time"],
           ].map(([value, label]) => (
             <Tabs.Trigger
               key={value}
@@ -108,6 +110,9 @@ function TicketDetail({ id }: { id: string }) {
               {ticket.description}
             </p>
           </section>
+        </Tabs.Content>
+        <Tabs.Content value="ownership" className="min-w-0 outline-none">
+          <TicketOwnershipReport ticketId={id} />
         </Tabs.Content>
         <Tabs.Content value="notes" className="space-y-5 outline-none">
           <p className="text-sm text-muted-foreground">

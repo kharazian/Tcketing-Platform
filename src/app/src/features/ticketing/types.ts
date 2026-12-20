@@ -1,3 +1,4 @@
+export type * from "../../../../shared/ticketOwnership";
 import {
   validTableQuery,
   ticketFields,

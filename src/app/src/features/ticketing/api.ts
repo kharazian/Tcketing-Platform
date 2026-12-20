@@ -6,6 +6,7 @@ import type {
   TicketPage,
   TicketQuery,
   TicketSummary,
+  OwnershipReport,
 } from "./types";
 export function ticketQueryString(query: Partial<TicketQuery>) {
   return new URLSearchParams(
@@ -53,6 +54,26 @@ export const ticketingApi = {
   source: () => request<SourceDescriptor>("/source"),
   detail: (id: string, signal?: AbortSignal) =>
     request<Ticket>(`/tickets/${encodeURIComponent(id)}`, { signal }),
+  ownership: (id: string, signal?: AbortSignal) =>
+    request<OwnershipReport>(`/tickets/${encodeURIComponent(id)}/ownership`, {
+      signal,
+    }),
+  exportOwnership: async (id: string) => {
+    const response = await fetch(
+      `/api/ticketing/tickets/${encodeURIComponent(id)}/ownership.csv`,
+      { credentials: "include" },
+    );
+    if (!response.ok) {
+      const problem = await response.json().catch(() => null);
+      throw new Error(problem?.detail ?? "Ownership export failed.");
+    }
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "ticket-ownership.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  },
   notes: (id: string) =>
     request<TicketNote[]>(`/tickets/${encodeURIComponent(id)}/notes`),
   addNote: (id: string, body: string) =>

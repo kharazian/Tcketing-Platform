@@ -82,10 +82,9 @@ export class Store {
     this.db.exec(
       "CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL) STRICT;",
     );
-    if (this.get("SELECT version FROM schema_migrations WHERE version=1"))
-      return;
-    this.transaction(() => {
-      this.db.exec(`
+    if (!this.get("SELECT version FROM schema_migrations WHERE version=1")) {
+      this.transaction(() => {
+        this.db.exec(`
         CREATE TABLE users(id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT UNIQUE COLLATE NOCASE NOT NULL,password_hash TEXT NOT NULL,active INTEGER NOT NULL CHECK(active IN (0,1)),stamp TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT) STRICT;
         CREATE TABLE roles(id TEXT PRIMARY KEY,name TEXT UNIQUE COLLATE NOCASE NOT NULL,description TEXT,active INTEGER NOT NULL CHECK(active IN (0,1)),stamp TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT) STRICT;
         CREATE TABLE user_roles(user_id TEXT REFERENCES users(id) ON DELETE CASCADE,role_id TEXT REFERENCES roles(id),PRIMARY KEY(user_id,role_id)) STRICT;
@@ -103,10 +102,21 @@ export class Store {
         CREATE TABLE login_attempts(key TEXT PRIMARY KEY,count INTEGER NOT NULL,expires_at INTEGER NOT NULL) STRICT;
         CREATE TABLE request_logs(id TEXT PRIMARY KEY,method TEXT NOT NULL,path TEXT NOT NULL,status INTEGER NOT NULL,duration_ms INTEGER NOT NULL,created_at TEXT NOT NULL) STRICT;
       `);
-      this.run(
-        "INSERT INTO schema_migrations VALUES(1,?)",
-        new Date().toISOString(),
-      );
-    });
+        this.run(
+          "INSERT INTO schema_migrations VALUES(1,?)",
+          new Date().toISOString(),
+        );
+      });
+    }
+    if (!this.get("SELECT version FROM schema_migrations WHERE version=2"))
+      this.transaction(() => {
+        this.db.exec(
+          "CREATE TABLE demo_ticket_history(ticket_id TEXT PRIMARY KEY REFERENCES demo_tickets(id) ON DELETE CASCADE,value TEXT NOT NULL) STRICT;",
+        );
+        this.run(
+          "INSERT INTO schema_migrations VALUES(2,?)",
+          new Date().toISOString(),
+        );
+      });
   }
 }
