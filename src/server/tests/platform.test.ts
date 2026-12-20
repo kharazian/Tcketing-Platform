@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { get as httpGet } from "node:http";
 import { mkdtempSync, rmSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,6 +19,7 @@ function config(path = ":memory:"): ServerConfig {
     host: "127.0.0.1",
     port: 5082,
     production: false,
+    autoLogin: false,
     cookieName: "ticketing.session",
     secureCookie: false,
     allowedOrigins: ["http://localhost:5176"],
@@ -27,8 +29,11 @@ function config(path = ":memory:"): ServerConfig {
     mailDirectory: join(tmpdir(), "unused-ticketing-mail"),
   };
 }
-async function fixture(path = ":memory:") {
-  const options = config(path);
+async function fixture(
+  path = ":memory:",
+  overrides: Partial<ServerConfig> = {},
+) {
+  const options = { ...config(path), ...overrides };
   const result = await createApplication(options);
   const server = result.app.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -65,7 +70,7 @@ async function fixture(path = ":memory:") {
     );
     result.store.close();
   };
-  return { ...result, options, request, login, close };
+  return { ...result, base, options, request, login, close };
 }
 async function roleAndUser(
   f: Awaited<ReturnType<typeof fixture>>,
@@ -811,4 +816,66 @@ test("failed login throttling survives a server restart", async () => {
     await f.close();
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test("local auto-login opens real administrator access without creating a session", async () => {
+  const f = await fixture(":memory:", { autoLogin: true });
+  try {
+    const response = await f.request("/api/auth/me");
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("set-cookie"), null);
+    const { user } = await response.json();
+    assert.equal(user.authMode, "local");
+    assert.ok(user.roles.includes("Administrator"));
+    assert.equal((await f.request("/api/ticketing/tickets")).status, 200);
+    assert.equal(
+      (
+        await f.request("/api/ticketing/tickets/legacy-1/notes", "POST", {
+          body: "Local note",
+        })
+      ).status,
+      201,
+    );
+    assert.equal(
+      f.store.get(
+        "SELECT user_id FROM audit WHERE action='ticket_note_created'",
+      )!.user_id,
+      user.id,
+    );
+    assert.equal(f.store.get("SELECT count(*) AS n FROM sessions")!.n, 0);
+    f.options.autoLogin = false;
+    assert.equal((await f.request("/api/auth/me")).status, 401);
+  } finally {
+    await f.close();
+  }
+});
+
+test("local auto-login refuses cross-site requests and non-local hosts", async () => {
+  const f = await fixture(":memory:", { autoLogin: true });
+  try {
+    for (const headers of [
+      { Host: "untrusted.example" },
+      { Origin: "https://untrusted.example" },
+      { "Sec-Fetch-Site": "cross-site" },
+    ]) {
+      // Raw HTTP preserves Host and Sec-Fetch-Site; fetch may replace them.
+      const status = await new Promise<number>((resolve, reject) => {
+        httpGet(f.base + "/api/auth/me", { headers }, (response) => {
+          response.resume();
+          response.once("end", () => resolve(response.statusCode!));
+        }).on("error", reject);
+      });
+      assert.equal(status, 401, JSON.stringify(headers));
+    }
+  } finally {
+    await f.close();
+  }
+  await assert.rejects(
+    () => createApplication({ ...config(), autoLogin: true, production: true }),
+    /only on a local/,
+  );
+  await assert.rejects(
+    () => createApplication({ ...config(), autoLogin: true, host: "0.0.0.0" }),
+    /only on a local/,
+  );
 });

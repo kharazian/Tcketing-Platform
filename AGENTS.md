@@ -12,3 +12,5 @@ Read README.md and docs/FOUNDATION_PLAN.md before implementation. The active sta
 - Preserve the original UniOps and OBP repositories. The previous full .NET/PostgreSQL implementation is retained in Git tag legacy/dotnet-postgres. Dormant advanced frontend source remains reference material and is not an active feature.
 - npm ci installs root and frontend dependencies. npm run dev runs API watch + Vite. npm start builds and serves the application with Express. npm test runs API and frontend unit tests. npm run test:e2e runs the active browser acceptance suite.
 - Never remove existing database files or overwrite .env during setup. npm run backup uses SQLite's backup API; never copy an active SQLite file while ignoring its WAL.
+
+- Temporary local access uses DEV_AUTO_LOGIN and a real active administrator actor. Keep it loopback-only and non-production, preserve normal password-mode tests, and never convert it into a global permission bypass.

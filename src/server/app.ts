@@ -3,7 +3,7 @@ import helmet from "helmet";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import type { ServerConfig } from "./platform/config.ts";
+import { validateLocalAccess, type ServerConfig } from "./platform/config.ts";
 import { Store } from "./platform/database.ts";
 import { authorize } from "./platform/security.ts";
 import {
@@ -22,6 +22,7 @@ export async function createApplication(
   config: ServerConfig,
   suppliedStore?: Store,
 ) {
+  validateLocalAccess(config);
   const store = suppliedStore ?? new Store(config.databasePath);
   const identity = new IdentityService(store, config);
   await identity.initialize();
@@ -93,7 +94,18 @@ export async function createApplication(
         token = part.slice(index + 1).trim();
     }
     res.locals.sessionToken = token;
-    res.locals.actor = identity.session(token);
+    const localRequest =
+      config.autoLogin &&
+      ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(
+        req.socket.remoteAddress ?? "",
+      ) &&
+      ["localhost", "127.0.0.1", "::1", "[::1]"].includes(req.hostname) &&
+      req.get("Sec-Fetch-Site") !== "cross-site" &&
+      (!req.get("Origin") ||
+        config.allowedOrigins.includes(req.get("Origin")!));
+    res.locals.actor = localRequest
+      ? identity.localActor()
+      : identity.session(token);
     next();
   });
   app.get("/health", (_req, res) => {

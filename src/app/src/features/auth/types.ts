@@ -1,6 +1,7 @@
 export type AuthRole = string;
 
 export type AuthUser = {
+  authMode?: "local";
   id: string;
   name: string;
   email: string;

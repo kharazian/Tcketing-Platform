@@ -34,3 +34,9 @@ Browser tests use this project's Express API and Vite, without an external datab
 ## Boundaries
 
 No real Oracle/legacy provider, automatic import of the previous platform database, external SMTP delivery, native ticket write API or advanced builder/workflow backend is claimed. Existing DB files/volumes were not deleted. Original UniOps and OBP sources were not edited. A successful test run is not a production/security certification.
+
+## Temporary local access
+
+DEV_AUTO_LOGIN can select an active administrator for local requests without displaying a sign-in form or issuing a session cookie. The setting is enabled in the local example/current environment; missing or false selects normal password authentication. Sign out and the password form are omitted for the marked local actor. Opening /login redirects to the dashboard after session initialization.
+
+Verification: 16 API tests, 249 frontend tests and production build passed. The two added API cases cover real-actor audit attribution, absence of session creation, switching back to password mode, cross-site/Host rejection, and refusal of production/public binds. A fresh Chromium context against the local development app verified direct dashboard access, /login redirection and hidden Sign out/password controls. Existing authentication browser suites explicitly request DEV_AUTO_LOGIN=false.

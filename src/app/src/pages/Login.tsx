@@ -44,6 +44,13 @@ export function Login() {
     };
   }, [tenantSlug, workspaceSlug]);
 
+  if (status === "loading")
+    return (
+      <main className="grid min-h-screen place-items-center" role="status">
+        Opening application…
+      </main>
+    );
+
   if (status === "authenticated") {
     return <Navigate replace to={destination} />;
   }
@@ -68,7 +75,12 @@ export function Login() {
     setError(null);
     setStartingProvider(provider.providerKey);
     try {
-      const authorizationUrl = await startSso({ tenantSlug, workspaceSlug, providerKey: provider.providerKey, returnPath: destination });
+      const authorizationUrl = await startSso({
+        tenantSlug,
+        workspaceSlug,
+        providerKey: provider.providerKey,
+        returnPath: destination,
+      });
       window.location.assign(authorizationUrl);
     } catch (error) {
       setError(error instanceof Error ? error.message : "SSO sign in failed.");
@@ -77,18 +89,28 @@ export function Login() {
   }
 
   return (
-    <main className="grid min-h-screen place-items-center px-4 py-10" style={brandingStyle}>
+    <main
+      className="grid min-h-screen place-items-center px-4 py-10"
+      style={brandingStyle}
+    >
       <Card className="w-full max-w-md p-6">
         <div className="mb-6 text-center">
           {branding.logoDataUrl ? (
-            <img alt="" className="mx-auto size-12 rounded-xl object-contain" src={branding.logoDataUrl} />
+            <img
+              alt=""
+              className="mx-auto size-12 rounded-xl object-contain"
+              src={branding.logoDataUrl}
+            />
           ) : (
             <span className="mx-auto grid size-12 place-items-center rounded-xl bg-primary text-sm font-extrabold text-primary-foreground">
               {branding.logoText}
             </span>
           )}
           <h1 className="mt-4 text-2xl font-bold text-foreground">Sign in</h1>
-          <p className="mt-2 text-sm text-muted-foreground">{branding.loginMessage ?? `Access the ${branding.appName} dashboard.`}</p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {branding.loginMessage ??
+              `Access the ${branding.appName} dashboard.`}
+          </p>
         </div>
 
         <form className="grid gap-4" onSubmit={handleSubmit}>
@@ -111,7 +133,10 @@ export function Login() {
             type="password"
             value={password}
           />
-          <Link className="-mt-2 justify-self-end text-sm font-bold text-muted-foreground hover:text-foreground" to="/forgot-password">
+          <Link
+            className="-mt-2 justify-self-end text-sm font-bold text-muted-foreground hover:text-foreground"
+            to="/forgot-password"
+          >
             Forgot password?
           </Link>
           <Button type="submit" className="mt-2 w-full" disabled={submitting}>
@@ -128,7 +153,9 @@ export function Login() {
                 disabled={startingProvider !== null}
                 onClick={() => void handleSso(provider)}
               >
-                {startingProvider === provider.providerKey ? "Redirecting..." : `Continue with ${provider.displayName}`}
+                {startingProvider === provider.providerKey
+                  ? "Redirecting..."
+                  : `Continue with ${provider.displayName}`}
               </Button>
             ))}
           </div>

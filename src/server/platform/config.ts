@@ -18,6 +18,7 @@ export interface ServerConfig {
   host: string;
   port: number;
   production: boolean;
+  autoLogin: boolean;
   cookieName: string;
   secureCookie: boolean;
   allowedOrigins: string[];
@@ -55,11 +56,12 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     );
   if (production && !env.APP_ORIGINS)
     throw new Error("Set APP_ORIGINS to the exact public HTTPS origin.");
-  return {
+  const config: ServerConfig = {
     databasePath: resolve(env.SQLITE_PATH ?? "data/ticketing.sqlite"),
     host: env.API_HOST ?? "127.0.0.1",
     port,
     production,
+    autoLogin: env.DEV_AUTO_LOGIN === "true",
     cookieName: "ticketing.session",
     secureCookie: production || env.AUTH_COOKIE_REQUIRE_SECURE === "true",
     allowedOrigins: [
@@ -83,4 +85,20 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     demo,
     mailDirectory: resolve("data/local-mail"),
   };
+  validateLocalAccess(config);
+  return config;
+}
+
+export function validateLocalAccess(
+  config: Pick<ServerConfig, "autoLogin" | "production" | "host">,
+) {
+  if (
+    config.autoLogin &&
+    (config.production ||
+      !["127.0.0.1", "localhost", "::1"].includes(config.host))
+  ) {
+    throw new Error(
+      "DEV_AUTO_LOGIN is available only on a local, non-production server.",
+    );
+  }
 }

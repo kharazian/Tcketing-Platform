@@ -63,45 +63,47 @@ export function Profile() {
           </p>
         </CardContent>
       </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Change password</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form
-            className="grid max-w-lg gap-4"
-            onSubmit={(event) => void change(event)}
-          >
-            <Input
-              label="Current password"
-              type="password"
-              autoComplete="current-password"
-              required
-              value={currentPassword}
-              onChange={(event) => setCurrentPassword(event.target.value)}
-            />
-            <Input
-              label="New password"
-              type="password"
-              autoComplete="new-password"
-              required
-              minLength={12}
-              maxLength={256}
-              value={newPassword}
-              onChange={(event) => setNewPassword(event.target.value)}
-              help="At least 12 characters. You will sign in again after saving."
-            />
-            {error && (
-              <p role="alert" className="text-sm text-danger">
-                {error}
-              </p>
-            )}
-            <Button type="submit" disabled={pending}>
-              {pending ? "Saving…" : "Change password"}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+      {user?.authMode !== "local" && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Change password</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form
+              className="grid max-w-lg gap-4"
+              onSubmit={(event) => void change(event)}
+            >
+              <Input
+                label="Current password"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={currentPassword}
+                onChange={(event) => setCurrentPassword(event.target.value)}
+              />
+              <Input
+                label="New password"
+                type="password"
+                autoComplete="new-password"
+                required
+                minLength={12}
+                maxLength={256}
+                value={newPassword}
+                onChange={(event) => setNewPassword(event.target.value)}
+                help="At least 12 characters. You will sign in again after saving."
+              />
+              {error && (
+                <p role="alert" className="text-sm text-danger">
+                  {error}
+                </p>
+              )}
+              <Button type="submit" disabled={pending}>
+                {pending ? "Saving…" : "Change password"}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

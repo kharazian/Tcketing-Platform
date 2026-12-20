@@ -17,9 +17,10 @@ export default defineConfig({
   webServer: [
     {
       command: "cd ../.. && npm run start:api",
+      env: { DEV_AUTO_LOGIN: "false" },
       url: "http://127.0.0.1:5082/health",
       timeout: 120_000,
-      reuseExistingServer: !process.env.CI,
+      reuseExistingServer: false,
     },
     {
       command: "npm run dev",

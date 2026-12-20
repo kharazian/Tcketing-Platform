@@ -25,6 +25,7 @@ export const PERMISSIONS = [
   "logs.view",
 ];
 export interface Actor {
+  authMode?: "local";
   id: string;
   name: string;
   email: string;

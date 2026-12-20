@@ -123,6 +123,14 @@ export class IdentityService {
     });
     return { token, user: actorFor(this.store, user.id)! };
   }
+  localActor(): Actor {
+    const row = this.store.get(
+      "SELECT u.id FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id WHERE u.active=1 AND r.active=1 AND r.id='administrator' ORDER BY u.created_at,u.id LIMIT 1",
+    );
+    if (!row)
+      throw new HttpError(503, "No active local administrator is available.");
+    return { ...actorFor(this.store, row.id)!, authMode: "local" };
+  }
   session(token: string | undefined) {
     if (!token || token.length > 200) return null;
     const session = this.store.get(

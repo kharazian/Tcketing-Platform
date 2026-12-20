@@ -1,5 +1,18 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { getCurrentUser, login, logout, type AuthUser, type LoginCredentials } from "../features/auth";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import {
+  getCurrentUser,
+  login,
+  logout,
+  type AuthUser,
+  type LoginCredentials,
+} from "../features/auth";
 
 type AuthStatus = "loading" | "authenticated" | "anonymous";
 
@@ -49,12 +62,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return signedInUser;
       },
       signOut: async () => {
+        if (user?.authMode === "local") return;
         await logout();
         setUser(null);
         setStatus("anonymous");
-      }
+      },
     }),
-    [status, user]
+    [status, user],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

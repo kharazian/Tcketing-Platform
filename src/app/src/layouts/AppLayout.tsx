@@ -5,7 +5,10 @@ import { appNavigation } from "../config/appNavigation";
 import { useAppTheme } from "../context/AppThemeContext";
 import { useAuth } from "../context/AuthContext";
 import { useWorkspaceBranding } from "../context/WorkspaceBrandingContext";
-import { getNotificationPreferences, getUnreadNotificationCount } from "../features/notifications/api";
+import {
+  getNotificationPreferences,
+  getUnreadNotificationCount,
+} from "../features/notifications/api";
 import { listDashboardNavigation } from "../features/dashboards/api";
 import { subscribeToDashboardsChanged } from "../features/dashboards/events";
 import { applyDashboardNavigation } from "../features/dashboards/navigation";
@@ -26,14 +29,28 @@ export function AppLayout({ theme, onThemeToggle }: AppLayoutProps) {
   const navigate = useNavigate();
   const [notificationBadgeCount, setNotificationBadgeCount] = useState(0);
   const [showNotificationBadge, setShowNotificationBadge] = useState(false);
-  const [dashboardNavigation, setDashboardNavigation] = useState<DashboardNavigationItem[]>([]);
+  const [dashboardNavigation, setDashboardNavigation] = useState<
+    DashboardNavigationItem[]
+  >([]);
   const visibleNavigation = useMemo(
-    () => applyDashboardNavigation(filterNavigationByPermissions(appNavigation, new Set(user?.permissions ?? [])), dashboardNavigation),
-    [dashboardNavigation, user?.permissions]
+    () =>
+      applyDashboardNavigation(
+        filterNavigationByPermissions(
+          appNavigation,
+          new Set(user?.permissions ?? []),
+        ),
+        dashboardNavigation,
+      ),
+    [dashboardNavigation, user?.permissions],
   );
   const visibleNavigationWithBadges = useMemo(
-    () => applyNotificationBadge(visibleNavigation, notificationBadgeCount, showNotificationBadge),
-    [notificationBadgeCount, showNotificationBadge, visibleNavigation]
+    () =>
+      applyNotificationBadge(
+        visibleNavigation,
+        notificationBadgeCount,
+        showNotificationBadge,
+      ),
+    [notificationBadgeCount, showNotificationBadge, visibleNavigation],
   );
 
   useEffect(() => {
@@ -47,7 +64,10 @@ export function AppLayout({ theme, onThemeToggle }: AppLayoutProps) {
       }
 
       try {
-        const [count, preferences] = await Promise.all([getUnreadNotificationCount(), getNotificationPreferences()]);
+        const [count, preferences] = await Promise.all([
+          getUnreadNotificationCount(),
+          getNotificationPreferences(),
+        ]);
 
         if (!active) {
           return;
@@ -115,7 +135,9 @@ export function AppLayout({ theme, onThemeToggle }: AppLayoutProps) {
       containerClassName="max-w-7xl"
       mode="app"
       navigation={visibleNavigationWithBadges}
-      notificationBadgeCount={showNotificationBadge ? notificationBadgeCount : 0}
+      notificationBadgeCount={
+        showNotificationBadge ? notificationBadgeCount : 0
+      }
       onThemeToggle={onThemeToggle}
       navbarLogoText={branding.logoText}
       navbarLogoUrl={branding.logoDataUrl}
@@ -129,7 +151,9 @@ export function AppLayout({ theme, onThemeToggle }: AppLayoutProps) {
       userMenu={[
         { label: "Profile", to: "/profile" },
         { label: "Settings", to: "/settings" },
-        { label: "Sign out", onClick: handleSignOut }
+        ...(user?.authMode === "local"
+          ? []
+          : [{ label: "Sign out", onClick: handleSignOut }]),
       ]}
       userName={user?.name}
     >

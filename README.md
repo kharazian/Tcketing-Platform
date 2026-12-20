@@ -12,6 +12,8 @@ npm ci
 
 Open **http://127.0.0.1:5082**. `run.sh` builds the frontend and starts Express, which serves the UI and API together. On Windows use `run.cmd`. The cross-platform equivalent after installing dependencies is `npm start`.
 
+Local access currently opens the application directly as the administrator (`DEV_AUTO_LOGIN=true` in `.env`). No sign-in form or Sign out action is shown in this mode. Set `DEV_AUTO_LOGIN=false` and restart to restore normal password sign-in. Automatic access is accepted only on a loopback, non-production server.
+
 On the first run, `.env` is created with a random administrator password. Open that file locally for `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD`. Setup leaves an existing `.env` unchanged. There are no fixed demonstration account passwords. The database and tables are created automatically.
 
 ## Develop
@@ -65,10 +67,10 @@ npx --prefix src/app playwright install chromium
 npm run test:e2e
 ```
 
-Root `npm ci` installs frontend dependencies through `postinstall`. API tests use isolated memory/temporary SQLite databases and require no external service. Active browser suites cover the focused core and tickets. Older builder browser specs are retained as reference and excluded from the active Playwright configuration.
+Root `npm ci` installs frontend dependencies through `postinstall`. API tests use isolated memory/temporary SQLite databases and require no external service. Active browser suites cover the focused core and tickets. They explicitly start a password-mode API; stop an existing local API before running them. Older builder browser specs are retained as reference and excluded from the active Playwright configuration.
 
 See [FOUNDATION_PLAN.md](docs/FOUNDATION_PLAN.md) for architecture, [VERIFICATION.md](docs/VERIFICATION.md) for actual validation, and [SOURCE_PROVENANCE.md](docs/SOURCE_PROVENANCE.md) for reused ideas. Other inherited versioned documents are historical reference.
 
 ## Optional hosting
 
-`npm start` serves one application process. Configure `API_HOST`, `API_PORT` and `APP_ORIGINS` for its exact address. Keep the SQLite directory persistent. An HTTPS demonstration deployment uses `NODE_ENV=production`, `ALLOW_DEMO=true` and the exact HTTPS origin in `APP_ORIGINS`; cookies are Secure in production. This is an explicit sample-data deployment, not acceptance of a real ticket source.
+`npm start` serves one application process. Configure `API_HOST`, `API_PORT` and `APP_ORIGINS` for its exact address. Keep the SQLite directory persistent. An HTTPS demonstration deployment uses `NODE_ENV=production`, `DEV_AUTO_LOGIN=false`, `ALLOW_DEMO=true` and the exact HTTPS origin in `APP_ORIGINS`; cookies are Secure in production. This is an explicit sample-data deployment, not acceptance of a real ticket source.
