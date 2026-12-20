@@ -90,3 +90,12 @@ Verification completed:
 - Independent local-browser inspection found no runtime page errors, a 1152px detail workspace at 1440px desktop width, and no horizontal document overflow at 360px. Draft preservation and nested confirmation were also exercised manually without posting a comment to the normal development database.
 
 Comments remain genuine platform records, with the existing 4,000-character and latest-100 API bounds. The interface explicitly states that source-system comments are not connected. Demo assignment activity keeps its sample label and is distinguishable from internal comments. Drafts are session-memory only; sheet close/Escape and full unload are protected, not every possible router navigation.
+
+## Populated startup without demo presentation — 2026-12-20
+
+Per the user's explicit presentation preference, the main application omits Demo/Sample banners, badges, history captions and the App preview subtitle. The source notice now communicates read-only capability only. Internal-comment scope and genuine unavailable/partial-history messages remain functional. This supersedes earlier expectations about visible sample badges; it does not change the source provider or data provenance.
+
+- The existing startup path still automatically populates a fresh database with 48 example tickets and persistent assignment history; no seed/activation button is needed. Existing records are preserved. No backend, data migration or seed logic changed in this pass.
+- Production build passed. All **28 API tests** and **267 frontend tests** passed.
+- All **17 Chromium acceptance tests passed in one run** using an isolated fresh SQLite database and separate ports. The added case verifies populated ticket data and absence of the former demo/preview indicators in the overview, list, reports, detail header, activity and ownership views, including 360px width. The API's factual `isDemo` flag remains true for the current provider.
+- Example content in records, internal metadata, CSV data and developer documentation remain allowed and factual. No claim of a live legacy connection was introduced.

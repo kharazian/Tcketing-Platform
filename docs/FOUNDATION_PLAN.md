@@ -56,3 +56,7 @@ The shared per-ticket report appears in the detail sheet and the report explorer
 ## Ticket context interface
 
 Support group is the confirmed secondary ownership axis. The richer detail workspace composes source context, internal comments, filtered activity and ownership reports in the existing sheet. Generic wide-sheet and copy controls, reusable comment/activity/overview components and a pure activity view model keep this frontend-focused change separate from backend source contracts. Group labels come from recorded ownership intervals; source comments remain explicitly unconnected. See [TICKET_INTERFACE.md](TICKET_INTERFACE.md).
+
+## Startup presentation preference
+
+Fresh stores populate the existing 48-ticket fixture and persistent assignment history automatically. The user explicitly requested a normal application interface without Demo/Sample banners, badges, preview subtitles or activation buttons. The UI therefore shows operational capabilities (such as read-only tickets and internal comments), while sample/example content may remain in the records. Provider identifiers, provenance flags, CSV data and developer documentation remain factual; this presentation change does not configure or claim a live legacy connection.

@@ -43,11 +43,6 @@ export function ActivityItem({
         </time>
       </div>
       <div className="mt-1.5 flex flex-wrap gap-1.5">
-        {item.sample && (
-          <span className="rounded bg-primary/8 px-1.5 py-0.5 text-[9px] font-semibold text-primary">
-            Sample history
-          </span>
-        )}
         {item.kinds.includes("comment") && (
           <span className="rounded bg-muted px-1.5 py-0.5 text-[9px] text-muted-foreground">
             Internal comment
@@ -108,7 +103,6 @@ export function TicketActivity({
         <h3 className="text-lg font-semibold">Activity & handoffs</h3>
         <p className="mt-1 text-xs leading-6 text-muted-foreground">
           Assignment intervals and internal comments in one chronological view.
-          Sample assignment history is labeled separately.
         </p>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">

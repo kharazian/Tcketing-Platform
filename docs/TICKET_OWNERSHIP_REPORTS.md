@@ -24,7 +24,7 @@ Future Oracle/legacy integration requires assignment/status history, person/team
 
 ## Demo data and SQLite
 
-The current report is explicitly **synthetic assignment history**. It is labeled in the report and CSV. Additive migration 2 creates `demo_ticket_history`; Demo fixtures are seeded once for existing/new Demo tickets, including waiting, unassigned, repeated visits and selected reopenings. Existing ticket snapshots and notes are not rewritten. Persisted fixture events remain stable across subsequent requests/restarts; only an open interval's elapsed time advances at refresh.
+The current history data is **synthetic assignment history**. Its provenance remains in the API and CSV data. By explicit user preference the normal interface does not display Demo/Sample banners or badges. Additive migration 2 creates `demo_ticket_history`; Demo fixtures are seeded once for existing/new Demo tickets, including waiting, unassigned, repeated visits and selected reopenings. Existing ticket snapshots and notes are not rewritten. Persisted fixture events remain stable across subsequent requests/restarts; only an open interval's elapsed time advances at refresh.
 
 The generic calculation engine has no SQLite or provider dependency. Real adapters return their own history and never consume the synthetic table. No write method was added to the source contract.
 

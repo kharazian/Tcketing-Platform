@@ -97,8 +97,8 @@ export function TicketComments({
         <div>
           <h3 className="text-lg font-semibold">Discussion</h3>
           <p className="mt-1 max-w-xl text-xs leading-6 text-muted-foreground">
-            Internal comments are saved in this application. Source-system
-            comments are not connected yet.
+            Internal comments stay with this application and do not change the
+            source ticket.
           </p>
         </div>
         {canComment && (

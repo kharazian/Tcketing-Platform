@@ -77,8 +77,7 @@ export function TicketFacts({
               ))}
             </dl>
             <p className="mt-4 text-[10px] leading-5 text-muted-foreground">
-              {ownership.isDemo ? "Sample assignment history. " : ""}Calendar
-              time, including waiting.{" "}
+              Calendar time, including waiting.{" "}
               {ownership.complete
                 ? "Recorded window is complete."
                 : "Some intervals are unrecorded."}

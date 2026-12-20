@@ -28,9 +28,7 @@ test("read-only tickets, internal note persistence, filtered export and audit", 
 }) => {
   await login(page);
   await expect(
-    page.getByText(
-      "The legacy database is not connected. All ticket records shown are sample data.",
-    ),
+    page.getByText("Read-only source", { exact: true }),
   ).toBeVisible();
   const initial = await (
     await page.request.get("/api/ticketing/tickets?pageSize=5")
@@ -960,10 +958,7 @@ test("ticket ownership charts reconcile source intervals and export the same rea
     exact: true,
   });
   await expect(
-    region.getByText(
-      "Sample assignment history. The legacy database is not connected.",
-      { exact: true },
-    ),
+    region.getByRole("heading", { name: "Ownership & time", exact: true }),
   ).toBeVisible();
   await expect(
     region.getByRole("table", { name: "Time by person", exact: true }),
@@ -1213,7 +1208,9 @@ test("rich ticket context preserves drafts and posts comments into overview and 
     .getByRole("button", { name: "Groups", exact: true })
     .click();
   await expect(
-    events.getByText("Sample history", { exact: true }).first(),
+    events
+      .getByRole("heading", { name: "Support group changed", exact: true })
+      .first(),
   ).toBeVisible();
   expect(await events.getByText(text, { exact: true }).count()).toBe(0);
   await page.screenshot({
@@ -1292,6 +1289,72 @@ test("ticket comments can be discarded explicitly and remain usable when assignm
   await dialog.getByRole("tab", { name: "Comments", exact: true }).click();
   await page.screenshot({
     path: "test-results/ticket-context-comments-dark-mobile.png",
+    fullPage: true,
+  });
+});
+
+test("startup has populated tickets and ownership without demo or preview interface chrome", async ({
+  page,
+}) => {
+  await login(page);
+  const markers =
+    /^(Demonstration data|Demo records|Sample history|From sample history|App preview)$/i;
+  for (const path of ["/", "/tickets", "/ticket-reports"]) {
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    expect(await page.getByText(markers).count()).toBe(0);
+    expect(
+      await page
+        .getByText(
+          "The legacy database is not connected. All ticket records shown are sample data.",
+          { exact: true },
+        )
+        .count(),
+    ).toBe(0);
+  }
+  const initial = await (
+    await page.request.get("/api/ticketing/tickets?pageSize=10")
+  ).json();
+  expect(initial.data.total).toBe(48);
+  expect(initial.data.items).toHaveLength(10);
+  // Data provenance remains factual in the API, independently of presentation.
+  expect(initial.source.isDemo).toBe(true);
+  await page.goto("/tickets?ticket=legacy-7");
+  const dialog = page.getByRole("dialog", {
+    name: "Ticket details",
+    exact: true,
+  });
+  await expect(
+    dialog.getByRole("heading", { name: "Request details", exact: true }),
+  ).toBeVisible();
+  expect(await dialog.getByText(markers).count()).toBe(0);
+  await dialog.getByRole("tab", { name: "Activity", exact: true }).click();
+  await expect(
+    dialog.getByRole("list", { name: "Ticket activity events" }),
+  ).toBeVisible();
+  expect(await dialog.getByText(markers).count()).toBe(0);
+  await dialog
+    .getByRole("tab", { name: "Ownership & time", exact: true })
+    .click();
+  await expect(
+    dialog.getByRole("table", { name: "Time by support group", exact: true }),
+  ).toBeVisible();
+  expect(
+    await dialog
+      .getByText(
+        "Sample assignment history. The legacy database is not connected.",
+        { exact: true },
+      )
+      .count(),
+  ).toBe(0);
+  expect(await dialog.getByText(markers).count()).toBe(0);
+  await page.setViewportSize({ width: 360, height: 900 });
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(360);
+  expect(await page.getByText(markers).count()).toBe(0);
+  await page.screenshot({
+    path: "test-results/ticket-interface-without-demo-chrome.png",
     fullPage: true,
   });
 });

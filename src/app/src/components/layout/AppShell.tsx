@@ -7,7 +7,14 @@ import { MobileDrawer } from "./MobileDrawer";
 import { Navbar } from "./Navbar";
 import { Sidebar } from "./Sidebar";
 
-type ShellLayout = "topbar" | "topnav" | "sidebar" | "collapsed" | "hover-collapsed" | "hybrid" | "minimal";
+type ShellLayout =
+  | "topbar"
+  | "topnav"
+  | "sidebar"
+  | "collapsed"
+  | "hover-collapsed"
+  | "hybrid"
+  | "minimal";
 
 type UserMenuLink = {
   label: string;
@@ -50,26 +57,40 @@ type AppShellProps = {
   userMenu?: UserMenuLink[];
 };
 
-function getAppLayout(layout: "topbar" | "sidebar" | "collapsed-sidebar" | "hover-collapsed-sidebar"): ShellLayout {
+function getAppLayout(
+  layout:
+    | "topbar"
+    | "sidebar"
+    | "collapsed-sidebar"
+    | "hover-collapsed-sidebar",
+): ShellLayout {
   if (layout === "collapsed-sidebar") return "collapsed";
   if (layout === "hover-collapsed-sidebar") return "hover-collapsed";
   return layout;
 }
 
 function hasSidebarLayout(layout: ShellLayout) {
-  return layout === "sidebar" || layout === "collapsed" || layout === "hover-collapsed" || layout === "hybrid";
+  return (
+    layout === "sidebar" ||
+    layout === "collapsed" ||
+    layout === "hover-collapsed" ||
+    layout === "hybrid"
+  );
 }
 
-function getShellDefaults(mode: AppShellProps["mode"], hasSavedAppTheme: boolean) {
+function getShellDefaults(
+  mode: AppShellProps["mode"],
+  hasSavedAppTheme: boolean,
+) {
   if (mode === "app") {
     return {
       navbarTitle: appBranding.appName,
-      navbarSubtitle: hasSavedAppTheme ? "Saved theme active" : "App preview",
+      navbarSubtitle: "Support workspace",
       searchPlaceholder: "Search modules, users, reports...",
       settingsHref: "/settings",
       sidebarAriaLabel: "Main app navigation",
       sidebarSubtitle: "Main app",
-      sidebarTitle: appBranding.appName
+      sidebarTitle: appBranding.appName,
     };
   }
 
@@ -80,7 +101,7 @@ function getShellDefaults(mode: AppShellProps["mode"], hasSavedAppTheme: boolean
     settingsHref: undefined,
     sidebarAriaLabel: "Theme navigation",
     sidebarSubtitle: "Admin demo",
-    sidebarTitle: "Theme Lab"
+    sidebarTitle: "Theme Lab",
   };
 }
 
@@ -116,33 +137,44 @@ export function AppShell({
   notificationBadgeCount,
   userName,
   userEmail,
-  userMenu
+  userMenu,
 }: AppShellProps) {
-  const { appThemeSettings, savedAppThemeSettings, updateAppThemeSettings } = useAppTheme();
+  const { appThemeSettings, savedAppThemeSettings, updateAppThemeSettings } =
+    useAppTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
   const effectiveLayout = layout ?? getAppLayout(appThemeSettings.layout);
   const hasSidebar = hasSidebarLayout(effectiveLayout);
-  const sidebarCollapsed = effectiveLayout === "collapsed" || effectiveLayout === "hover-collapsed";
+  const sidebarCollapsed =
+    effectiveLayout === "collapsed" || effectiveLayout === "hover-collapsed";
   const sidebarHoverExpand = effectiveLayout === "hover-collapsed";
   const sidebarPadding = sidebarCollapsed ? "lg:pl-20" : "lg:pl-72";
   const shellDefaults = getShellDefaults(mode, Boolean(savedAppThemeSettings));
   const resolvedSidebarTitle = sidebarTitle ?? shellDefaults.sidebarTitle;
-  const resolvedSidebarSubtitle = sidebarSubtitle ?? shellDefaults.sidebarSubtitle;
-  const resolvedSidebarAriaLabel = sidebarAriaLabel ?? shellDefaults.sidebarAriaLabel;
+  const resolvedSidebarSubtitle =
+    sidebarSubtitle ?? shellDefaults.sidebarSubtitle;
+  const resolvedSidebarAriaLabel =
+    sidebarAriaLabel ?? shellDefaults.sidebarAriaLabel;
   const resolvedNavbarTitle = navbarTitle ?? shellDefaults.navbarTitle;
   const resolvedNavbarSubtitle = navbarSubtitle ?? shellDefaults.navbarSubtitle;
-  const resolvedSearchPlaceholder = searchPlaceholder ?? shellDefaults.searchPlaceholder;
+  const resolvedSearchPlaceholder =
+    searchPlaceholder ?? shellDefaults.searchPlaceholder;
   const resolvedSettingsHref = settingsHref ?? shellDefaults.settingsHref;
   const resolvedShowTopNav = showTopNav ?? !hasSidebar;
-  const resolvedShowMobileMenuButton = showMobileMenuButton && navigation.length > 0;
+  const resolvedShowMobileMenuButton =
+    showMobileMenuButton && navigation.length > 0;
   const resolvedMainClassName = mainClassName ?? "px-4 py-6 sm:px-6 lg:px-8";
-  const resolvedContainerClassName = hasSidebar ? "w-full max-w-none" : containerClassName;
-  const resolvedSidebarVariant = effectiveLayout === "hybrid" ? "hybrid" : sidebarVariant;
+  const resolvedContainerClassName = hasSidebar
+    ? "w-full max-w-none"
+    : containerClassName;
+  const resolvedSidebarVariant =
+    effectiveLayout === "hybrid" ? "hybrid" : sidebarVariant;
   const toggleSidebar =
     onSidebarToggle ??
     (mode === "app" && hasSidebar
       ? () => {
-          updateAppThemeSettings({ layout: sidebarCollapsed ? "sidebar" : "collapsed-sidebar" });
+          updateAppThemeSettings({
+            layout: sidebarCollapsed ? "sidebar" : "collapsed-sidebar",
+          });
         }
       : undefined);
 
@@ -178,7 +210,12 @@ export function AppShell({
         />
       ) : null}
 
-      <div className={cn("min-h-screen transition-[padding] duration-200", hasSidebar && sidebarPadding)}>
+      <div
+        className={cn(
+          "min-h-screen transition-[padding] duration-200",
+          hasSidebar && sidebarPadding,
+        )}
+      >
         <Navbar
           brandClassName={hasSidebar ? "lg:hidden" : undefined}
           containerClassName={resolvedContainerClassName}
@@ -186,13 +223,19 @@ export function AppShell({
           logoUrl={navbarLogoUrl}
           navigation={navigation}
           onMenuClick={openMobileMenu}
-          onSidebarToggle={hasSidebar && effectiveLayout !== "hybrid" ? toggleSidebar : undefined}
+          onSidebarToggle={
+            hasSidebar && effectiveLayout !== "hybrid"
+              ? toggleSidebar
+              : undefined
+          }
           searchPlaceholder={resolvedSearchPlaceholder}
           settingsHref={resolvedSettingsHref}
           showMobileMenuButton={resolvedShowMobileMenuButton}
           showSettingsButton={showSettingsButton}
           showTopNav={resolvedShowTopNav}
-          sidebarToggleLabel={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          sidebarToggleLabel={
+            sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"
+          }
           subtitle={resolvedNavbarSubtitle}
           theme={theme}
           title={resolvedNavbarTitle}
@@ -204,7 +247,14 @@ export function AppShell({
         />
 
         <main className={resolvedMainClassName}>
-          <div className={cn("min-w-0 max-w-full", hasSidebar ? "w-full" : "mx-auto", resolvedContainerClassName, contentClassName)}>
+          <div
+            className={cn(
+              "min-w-0 max-w-full",
+              hasSidebar ? "w-full" : "mx-auto",
+              resolvedContainerClassName,
+              contentClassName,
+            )}
+          >
             {contentBefore}
             {children}
           </div>

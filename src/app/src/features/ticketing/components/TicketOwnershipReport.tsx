@@ -92,14 +92,6 @@ export function TicketOwnershipReport({ ticketId }: { ticketId: string }) {
           </DownloadButton>
         </div>
       </div>
-      {data.isDemo && (
-        <p
-          role="note"
-          className="rounded-lg border border-primary/20 bg-primary/5 px-3 py-2 text-xs leading-5 text-primary"
-        >
-          Sample assignment history. The legacy database is not connected.
-        </p>
-      )}
       {!data.available ? (
         <div className="rounded-xl border border-dashed border-border p-6">
           <h4 className="font-semibold">Assignment history unavailable</h4>

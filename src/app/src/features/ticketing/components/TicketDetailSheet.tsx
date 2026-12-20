@@ -147,10 +147,6 @@ function TicketWorkspace({
     queryKey: keys.ownership(id),
     queryFn: ({ signal }) => ticketingApi.ownership(id, signal),
   });
-  const source = useQuery({
-    queryKey: keys.source(),
-    queryFn: ticketingApi.source,
-  });
   const save = useMutation({
     mutationFn: (body: string) => ticketingApi.addNote(id, body),
     onMutate: () => onSaving(true),
@@ -244,11 +240,6 @@ function TicketWorkspace({
               <LockKeyhole aria-hidden className="size-3" />
               Read-only source
             </span>
-            {(source.data?.isDemo || ownership.data?.isDemo) && (
-              <span className="rounded-full bg-primary/8 px-2 py-1 text-[10px] text-primary">
-                Demo records
-              </span>
-            )}
             <Button
               size="sm"
               variant="outline"
@@ -317,11 +308,6 @@ function TicketWorkspace({
             <p className="mt-2 break-words text-xs font-semibold leading-5">
               {item.value}
             </p>
-            {item.label === "Last recorded group" && ownership.data?.isDemo && (
-              <span className="mt-1 block text-[9px] text-muted-foreground">
-                From sample history
-              </span>
-            )}
           </div>
         ))}
       </div>

@@ -14,3 +14,5 @@ Read README.md and docs/FOUNDATION_PLAN.md before implementation. The active sta
 - Never remove existing database files or overwrite .env during setup. npm run backup uses SQLite's backup API; never copy an active SQLite file while ignoring its WAL.
 
 - Temporary local access uses DEV_AUTO_LOGIN and a real active administrator actor. Keep it loopback-only and non-production, preserve normal password-mode tests, and never convert it into a global permission bypass.
+
+- Product presentation: fresh databases populate the existing example tickets/history automatically. Do not add Demo/Sample banners, badges, preview subtitles or demo activation buttons to the normal app UI. Sample/example record content is allowed. Keep actual source provenance in API/data/exports and developer docs; never claim an unconfigured legacy connection. Preserve existing records on restart.
