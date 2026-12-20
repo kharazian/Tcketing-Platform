@@ -61,3 +61,22 @@ it("keeps errors actionable until dismissed, bounds history and clears timers on
   view.unmount();
   expect(vi.getTimerCount()).toBe(0);
 });
+it("keeps warnings open and reports other sticky notices behind the current chip", () => {
+  vi.useFakeTimers();
+  const view = renderHook(() => useTableNotices());
+  act(() =>
+    view.result.current.notify({
+      tone: "warning",
+      text: "Source count limited",
+    }),
+  );
+  act(() =>
+    view.result.current.notify({ tone: "error", text: "Export failed" }),
+  );
+  expect(view.result.current.moreSticky).toBe(1);
+  expect(view.result.current.openNotices).toHaveLength(2);
+  act(() => vi.advanceTimersByTime(10000));
+  expect(view.result.current.current?.text).toBe("Export failed");
+  act(() => view.result.current.dismiss(view.result.current.current!.id));
+  expect(view.result.current.current?.text).toBe("Source count limited");
+});

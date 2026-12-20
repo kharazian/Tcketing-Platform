@@ -93,6 +93,15 @@ export const ticketColumns: ColumnDef<Ticket, unknown>[] = [
   },
   { id: "category", header: "Category", accessorKey: "category" },
   {
+    id: "description",
+    header: "Description",
+    cell: ({ row }) => (
+      <p className="max-w-sm truncate" title={row.original.description}>
+        {row.original.description}
+      </p>
+    ),
+  },
+  {
     id: "createdAt",
     header: "Created",
     cell: ({ row }) => <TicketTimestamp value={row.original.createdAt} />,

@@ -35,8 +35,9 @@ For separate terminals: `npm run dev:api` and `npm --prefix src/app run dev`. Re
 - Branding, local theme preferences, locale/timezone settings, private notifications and read/unread preferences.
 - Transactional audit with filtering/CSV and request logs excluding bodies, credentials and query values.
 - Ticket dashboard, filters, paging/sorting, accessible details, persistent internal notes, reports, CSV and shared refresh controls.
+- Sales-style metadata-backed field filters (including multiple values, empty values and date ranges), multi-column sorting and up to three nested groups with whole-result counts.
 - Sales-style integrated ticket table: column menus, column order/visibility, filter chips, manual/automatic refresh, CSV and pinned activity/pagination.
-- Personal named views save query, column layout and refresh preferences on this browser, scoped to the current account/workspace, with default, rename and delete controls.
+- Personal named views save filters, sorting/grouping, column layout and refresh preferences on this browser, scoped to the current account/workspace, with default, rename and delete controls.
 - Responsive mobile cards, light/dark theme, keyboard controls and reusable shared components.
 
 Tickets currently come from **48 synthetic Demo records**. An Oracle or other legacy adapter has not been connected. Source tickets remain read-only; notes are stored separately. CSV exports all matching pages, up to 10,000 records.
@@ -78,7 +79,7 @@ SQLITE_PATH=/tmp/ticketing-browser-check.sqlite npm run test:e2e
 
 Without these overrides, free the default API port before starting the suite. Older builder browser specs are retained as reference and excluded from the active Playwright configuration.
 
-See [FOUNDATION_PLAN.md](docs/FOUNDATION_PLAN.md) for architecture, [VERIFICATION.md](docs/VERIFICATION.md) for actual validation, and [SOURCE_PROVENANCE.md](docs/SOURCE_PROVENANCE.md) for reused ideas. Other inherited versioned documents are historical reference.
+See [FOUNDATION_PLAN.md](docs/FOUNDATION_PLAN.md) for architecture, [VERIFICATION.md](docs/VERIFICATION.md) for actual validation, and [SOURCE_PROVENANCE.md](docs/SOURCE_PROVENANCE.md) for reused ideas. The current [Sales table comparison](docs/SALES_TABLE_PARITY.md) lists implemented behaviors and deliberate differences. Other inherited versioned documents are historical reference.
 
 ## Optional hosting
 

@@ -27,3 +27,22 @@ describe("Ticket query boundary", () => {
       expect(isTicketQuery(invalid)).toBe(false);
   });
 });
+it("preserves structured filters, empty sorting and group precedence in query strings", () => {
+  const query = {
+    ...defaultTicketQuery,
+    sorting: [],
+    filters: [
+      {
+        field: "subject",
+        op: "contains" as const,
+        value: ["A|B \\ path:1", "A&B"],
+      },
+    ],
+    group: [{ field: "status", desc: true }],
+  };
+  const params = new URLSearchParams(ticketQueryString(query));
+  expect(JSON.parse(params.get("filters")!)).toEqual(query.filters);
+  expect(JSON.parse(params.get("group")!)).toEqual(query.group);
+  expect(params.get("sorting")).toBe("[]");
+  expect(isTicketQuery(query)).toBe(true);
+});

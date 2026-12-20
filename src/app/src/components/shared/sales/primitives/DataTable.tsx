@@ -170,6 +170,7 @@ export function DataTable<T>({
   const cellPad = density === "compact" ? "px-2 py-1" : "px-3 py-2";
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropOn, setDropOn] = useState<string | null>(null);
+  const groupScope = grouping?.levels.map((l) => l.id).join("|") ?? "";
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const toggleRow = (k: string) =>
@@ -624,12 +625,14 @@ export function DataTable<T>({
                         const hiddenByParent = values
                           .slice(0, level)
                           .some((_, j) =>
-                            collapsed.has(groupKey(values.slice(0, j + 1))),
+                            collapsed.has(
+                              groupScope + groupKey(values.slice(0, j + 1)),
+                            ),
                           );
                         if (hiddenByParent) break;
                         const count = grouping.counts.get(key);
                         const summary = grouping.summary?.get(key);
-                        const open = !collapsed.has(key);
+                        const open = !collapsed.has(groupScope + key);
                         const { id, label } = grouping.levels[level];
                         headers.push(
                           <tr
@@ -646,7 +649,7 @@ export function DataTable<T>({
                               <button
                                 type="button"
                                 aria-expanded={open}
-                                onClick={() => toggle(key)}
+                                onClick={() => toggle(groupScope + key)}
                                 className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground hover:text-foreground"
                               >
                                 {open ? (
@@ -680,7 +683,9 @@ export function DataTable<T>({
                       }
                     }
                     const rowHidden = values.some((_, j) =>
-                      collapsed.has(groupKey(values.slice(0, j + 1))),
+                      collapsed.has(
+                        groupScope + groupKey(values.slice(0, j + 1)),
+                      ),
                     );
                     return (
                       <Fragment key={r.id}>

@@ -1,5 +1,6 @@
 import type {
   SourceDescriptor,
+  FieldMeta,
   Ticket,
   TicketNote,
   TicketPage,
@@ -10,7 +11,10 @@ export function ticketQueryString(query: Partial<TicketQuery>) {
   return new URLSearchParams(
     Object.entries(query)
       .filter(([, value]) => value !== "" && value !== undefined)
-      .map(([key, value]) => [key, String(value)]),
+      .map(([key, value]) => [
+        key,
+        Array.isArray(value) ? JSON.stringify(value) : String(value),
+      ]),
   ).toString();
 }
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -36,6 +40,12 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return response.json() as Promise<T>;
 }
 export const ticketingApi = {
+  meta: (signal?: AbortSignal) =>
+    request<{ version: number; fields: FieldMeta[] }>("/meta", { signal }),
+  suggest: (field: string, search: string, signal?: AbortSignal) =>
+    request<string[]>(`/suggest?${new URLSearchParams({ field, search })}`, {
+      signal,
+    }),
   list: (query: TicketQuery, signal?: AbortSignal) =>
     request<TicketPage>(`/tickets?${ticketQueryString(query)}`, { signal }),
   summary: (query: Partial<TicketQuery> = {}, signal?: AbortSignal) =>

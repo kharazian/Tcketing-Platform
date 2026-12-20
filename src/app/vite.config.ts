@@ -16,13 +16,14 @@ export default defineConfig(({ mode }) => {
     plugins: [tailwindcss(), react()],
     resolve: { alias: { "@": new URL("./src", import.meta.url).pathname } },
     server: {
+      fs: { allow: [new URL("../..", import.meta.url).pathname] },
       host: appHost,
       port: Number.isNaN(appPort) ? 5176 : appPort,
       strictPort: true,
       proxy: {
         "/api": apiBaseUrl,
-        "/health": apiBaseUrl
-      }
-    }
+        "/health": apiBaseUrl,
+      },
+    },
   };
 });

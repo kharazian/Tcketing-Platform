@@ -50,3 +50,11 @@ it("does not mark a new total as new visible rows", () => {
   });
   expect(compareTicketPages(page([row]), page([{ ...row }])).text).toBeNull();
 });
+it("announces a group-count change even when the page and total remain unchanged", () => {
+  const before = page([row], 50),
+    after = page([row], 50);
+  before.data.groups = [{ key: ["open"], count: 20 }];
+  after.data.groups = [{ key: ["open"], count: 19 }];
+  expect(compareTicketPages(before, after).text).toBe("Group counts updated");
+  expect(compareTicketPages(before, after).highlight?.size).toBe(0);
+});

@@ -1,3 +1,9 @@
+import {
+  validTableQuery,
+  ticketFields,
+  type TableQuery,
+} from "../../../../shared/ticketTable";
+export * from "../../../../shared/ticketTable";
 export type TicketStatus =
   | "open"
   | "in_progress"
@@ -19,7 +25,7 @@ export interface Ticket {
   updatedAt: string;
   dueAt: string | null;
 }
-export interface TicketQuery {
+export interface TicketQuery extends TableQuery {
   page: number;
   pageSize: number;
   search: string;
@@ -36,7 +42,14 @@ export interface SourceDescriptor {
   canWrite: boolean;
 }
 export interface TicketPage {
-  data: { items: Ticket[]; total: number; page: number; pageSize: number };
+  data: {
+    items: Ticket[];
+    total: number;
+    page: number;
+    pageSize: number;
+    groups?: { key: (string | null)[]; count: number }[];
+    groupsTruncated?: boolean;
+  };
   source: SourceDescriptor;
 }
 export interface TicketSummary {
@@ -86,22 +99,15 @@ export function isTicketQuery(value: unknown): value is TicketQuery {
     Number.isInteger(q.page) &&
     q.page! >= 1 &&
     q.page! <= 10000 &&
-    [10, 20, 50, 100].includes(q.pageSize!) &&
+    [10, 20, 50, 100, 200].includes(q.pageSize!) &&
     typeof q.search === "string" &&
     q.search.length <= 200 &&
     typeof q.status === "string" &&
     (q.status === "" || Object.hasOwn(statusLabels, q.status)) &&
     typeof q.priority === "string" &&
     (q.priority === "" || Object.hasOwn(priorityLabels, q.priority)) &&
-    [
-      "number",
-      "subject",
-      "status",
-      "priority",
-      "requester",
-      "updatedAt",
-      "createdAt",
-    ].includes(q.sort!) &&
+    ticketFields.some((f) => f.name === q.sort && f.sortable) &&
+    validTableQuery(q) &&
     typeof q.descending === "boolean"
   );
 }

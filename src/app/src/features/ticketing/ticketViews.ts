@@ -15,6 +15,7 @@ export const ticketColumnIds = [
   "category",
   "createdAt",
   "dueAt",
+  "description",
 ];
 export interface TicketViewState {
   query: TicketQuery;
@@ -35,7 +36,7 @@ interface StoredViews {
 export const defaultTicketView = (): TicketViewState => ({
   query: { ...defaultTicketQuery },
   columns: [...ticketColumnIds],
-  hidden: ["category", "createdAt", "dueAt"],
+  hidden: ["category", "createdAt", "dueAt", "description"],
   refresh: 0,
 });
 export const ticketSystemViews = [
@@ -59,6 +60,9 @@ export function normalizeTicketView(value: unknown): TicketViewState | null {
     ...ticketColumnIds.filter((id) => !candidate.columns.includes(id)),
   ];
   const hidden = [
+    ...defaultTicketView().hidden.filter(
+      (id) => !candidate.columns.includes(id) && !candidate.hidden.includes(id),
+    ),
     ...new Set(
       candidate.hidden.filter(
         (id) => id !== "number" && ticketColumnIds.includes(id),
@@ -133,12 +137,22 @@ const comparable = (state: TicketViewState) =>
   JSON.stringify({ ...state, query: { ...state.query, page: 1 } });
 export function useTicketViews(scope: string, legacyKey: string) {
   const key = `ticketing.views.v2.${scope}`;
+  const autoKey = `ticketing.autoRefresh.${scope}`;
+  const systemDefault = () => {
+    let refresh: AutoRefreshSeconds = 0;
+    try {
+      const value = Number(localStorage.getItem(autoKey) ?? 0);
+      if ((AUTO_REFRESH_SECONDS as readonly number[]).includes(value))
+        refresh = value as AutoRefreshSeconds;
+    } catch {}
+    return { ...defaultTicketView(), refresh };
+  };
   const [stored, setStored] = useState(() => readTicketViews(key, legacyKey));
   const [currentId, setCurrentId] = useState(stored.defaultId ?? "all");
   const [state, setState] = useState<TicketViewState>(
     () =>
       stored.items.find((view) => view.id === stored.defaultId)?.state ??
-      defaultTicketView(),
+      systemDefault(),
   );
   const current =
     stored.items.find((view) => view.id === currentId) ??
@@ -147,7 +161,7 @@ export function useTicketViews(scope: string, legacyKey: string) {
     "state" in current
       ? current.state
       : {
-          ...defaultTicketView(),
+          ...systemDefault(),
           query: { ...defaultTicketQuery, status: current.status },
         };
   function persist(next: StoredViews) {
@@ -162,7 +176,7 @@ export function useTicketViews(scope: string, legacyKey: string) {
       saved
         ? { ...saved.state, query: { ...saved.state.query, page: 1 } }
         : {
-            ...defaultTicketView(),
+            ...systemDefault(),
             query: { ...defaultTicketQuery, status: system!.status },
           },
     );
@@ -194,11 +208,16 @@ export function useTicketViews(scope: string, legacyKey: string) {
         ...current,
         query: { ...current.query, ...query, page: query.page ?? 1 },
       })),
-    setAuto: (refresh: AutoRefreshSeconds) =>
-      setState((current) => ({ ...current, refresh })),
+    setAuto: (refresh: AutoRefreshSeconds) => {
+      try {
+        localStorage.setItem(autoKey, String(refresh));
+      } catch {
+        /* A private browser can still refresh this session. */
+      }
+      setState((current) => ({ ...current, refresh }));
+    },
     reset: () => {
-      setState(defaultTicketView());
-      setCurrentId("all");
+      setState({ ...baseline, query: { ...baseline.query, page: 1 } });
     },
     save: () => {
       const existing = stored.items.find((view) => view.id === currentId);
@@ -251,7 +270,7 @@ export function useTicketViews(scope: string, legacyKey: string) {
       });
       if (currentId === id) {
         setCurrentId("all");
-        setState(defaultTicketView());
+        setState(systemDefault());
       }
     },
     setDefault: (id: string) =>

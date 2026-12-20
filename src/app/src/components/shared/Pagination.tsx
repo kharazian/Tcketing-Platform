@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 import { cn } from "../../lib/cn";
 
-const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100, 200];
 
 interface PaginationProps {
   compact?: boolean;

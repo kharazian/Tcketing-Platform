@@ -1,3 +1,13 @@
+import {
+  ticketFields,
+  validFilters,
+  validSortKeys,
+  effectiveSorting,
+  matchesFilter,
+  MAX_GROUPS,
+  type FieldFilter,
+  type SortKey,
+} from "../../shared/ticketTable.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Store } from "../platform/database.ts";
@@ -12,6 +22,15 @@ export const STATUSES = [
   "closed",
 ] as const;
 export const PRIORITIES = ["low", "normal", "high", "urgent"] as const;
+function parseJSON(value: unknown) {
+  if (typeof value !== "string") return value;
+  if (value.length > 32000) return null;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+}
 const querySchema = z.object({
   page: z.coerce.number().int().min(1).max(10000).default(1),
   pageSize: z.coerce.number().int().min(1).max(200).default(20),
@@ -19,16 +38,32 @@ const querySchema = z.object({
   status: z.enum(STATUSES).optional(),
   priority: z.enum(PRIORITIES).optional(),
   sort: z
-    .enum([
-      "number",
-      "subject",
-      "status",
-      "priority",
-      "requester",
-      "updatedAt",
-      "createdAt",
-    ])
+    .string()
+    .refine(
+      (value) => ticketFields.some((f) => f.name === value && f.sortable),
+      "Unknown sort field.",
+    )
     .default("updatedAt"),
+  sorting: z.preprocess(
+    parseJSON,
+    z
+      .custom<
+        SortKey[]
+      >((value) => validSortKeys(value), "Invalid sort fields.")
+      .optional(),
+  ),
+  filters: z.preprocess(
+    parseJSON,
+    z.custom<FieldFilter[]>(validFilters, "Invalid field filters.").optional(),
+  ),
+  group: z.preprocess(
+    parseJSON,
+    z
+      .custom<
+        SortKey[]
+      >((value) => validSortKeys(value, true), "Invalid grouping fields.")
+      .optional(),
+  ),
   descending: z.preprocess(
     (value) =>
       value === undefined
@@ -61,6 +96,8 @@ export interface TicketPage {
   total: number;
   page: number;
   pageSize: number;
+  groups?: { key: (string | null)[]; count: number }[];
+  groupsTruncated?: boolean;
 }
 export interface TicketSource {
   readonly descriptor: {
@@ -85,14 +122,13 @@ function filter(rows: Ticket[], query: TicketQuery) {
     (row) =>
       (!query.status || row.status === query.status) &&
       (!query.priority || row.priority === query.priority) &&
+      (query.filters ?? []).every((f) =>
+        matchesFilter(row as unknown as Record<string, unknown>, f),
+      ) &&
       (!search ||
-        [
-          row.number,
-          row.subject,
-          row.requester,
-          row.assignee ?? "",
-          row.category,
-        ].some((value) => value.toLowerCase().includes(search))),
+        ticketFields
+          .map((f) => row[f.name as keyof Ticket] ?? "")
+          .some((value) => value.toLowerCase().includes(search))),
   );
 }
 function summarize(rows: Ticket[], query: TicketQuery) {
@@ -214,22 +250,45 @@ export class DemoTicketSource implements TicketSource {
   }
   list(query: TicketQuery): TicketPage {
     const rows = filter(this.rows(), query);
+    const keys = [...(query.group ?? []), ...effectiveSorting(query)];
     rows.sort((a, b) => {
-      const left =
-        query.sort === "priority"
-          ? PRIORITIES.indexOf(a.priority)
-          : a[query.sort];
-      const right =
-        query.sort === "priority"
-          ? PRIORITIES.indexOf(b.priority)
-          : b[query.sort];
-      const order = left < right ? -1 : left > right ? 1 : 0;
-      return (
-        (query.descending ? -order : order) || a.id.localeCompare(b.id, "en")
-      );
+      for (const key of keys) {
+        const get = (row: Ticket): string | number | null =>
+          key.field === "priority"
+            ? PRIORITIES.indexOf(row.priority)
+            : row[key.field as keyof Ticket];
+        const left = get(a),
+          right = get(b);
+        const order =
+          left === right
+            ? 0
+            : left === null
+              ? -1
+              : right === null
+                ? 1
+                : left < right
+                  ? -1
+                  : 1;
+        if (order) return key.desc ? -order : order;
+      }
+      return a.id.localeCompare(b.id, "en");
     });
+    const counts = new Map<string, { key: (string | null)[]; count: number }>();
+    let groupsTruncated = false;
+    if (query.group?.length)
+      for (const row of rows) {
+        const key = query.group.map((g) => row[g.field as keyof Ticket]);
+        const id = JSON.stringify(key),
+          existing = counts.get(id);
+        if (existing) existing.count++;
+        else if (counts.size < MAX_GROUPS) counts.set(id, { key, count: 1 });
+        else groupsTruncated = true;
+      }
     return {
       total: rows.length,
+      ...(query.group?.length
+        ? { groups: [...counts.values()], groupsTruncated }
+        : {}),
       items: rows.slice(
         (query.page - 1) * query.pageSize,
         query.page * query.pageSize,
@@ -259,6 +318,47 @@ export class TicketingService {
       data: await this.source.list(ticketQuery(input)),
       source: this.source.descriptor,
     };
+  }
+  meta(actor: Actor | null) {
+    authorize(actor, "tickets.view");
+    return {
+      version: 1,
+      fields: ticketFields,
+      maxGroupKeys: 3,
+      maxPageSize: 200,
+    };
+  }
+  async suggest(actor: Actor | null, input: unknown) {
+    authorize(actor, "tickets.view");
+    const query = parse(
+      z.object({
+        field: z
+          .string()
+          .refine((value) =>
+            ticketFields.some((f) => f.name === value && f.suggestable),
+          ),
+        search: z.string().max(200).default(""),
+      }),
+      input,
+    );
+    const values = new Set<string>();
+    for (let page = 1; page <= 50; page++) {
+      const result = await this.source.list(
+        ticketQuery({ page, pageSize: 200 }),
+      );
+      for (const row of result.items) {
+        const value = row[query.field as keyof Ticket];
+        if (value && value.toLowerCase().includes(query.search.toLowerCase()))
+          values.add(value);
+      }
+      if (
+        values.size >= 50 ||
+        page * 200 >= result.total ||
+        !result.items.length
+      )
+        break;
+    }
+    return [...values].sort().slice(0, 50);
   }
   async summary(actor: Actor | null, input: unknown) {
     authorize(actor, "tickets.view");

@@ -256,6 +256,8 @@ test("services enforce permissions before consulting a source", async () => {
     };
     for (const operation of [
       () => service.list(actor, {}),
+      () => service.meta(actor),
+      () => service.suggest(actor, { field: "requester" }),
       () => service.detail(actor, "1"),
       () => service.summary(actor, {}),
       () => service.descriptor(actor),
@@ -878,4 +880,298 @@ test("local auto-login refuses cross-site requests and non-local hosts", async (
     () => createApplication({ ...config(), autoLogin: true, host: "0.0.0.0" }),
     /only on a local/,
   );
+});
+
+test("Sales table contract filters and exports the whole result, including nulls, dates and literal punctuation", async () => {
+  const f = await fixture();
+  try {
+    const cookie = await f.login();
+    const get = async (query: Record<string, unknown>, path = "tickets") =>
+      f.request(
+        "/api/ticketing/" +
+          path +
+          "?" +
+          new URLSearchParams(
+            Object.entries(query).map(([key, value]) => [
+              key,
+              typeof value === "object" ? JSON.stringify(value) : String(value),
+            ]),
+          ),
+        "GET",
+        undefined,
+        cookie,
+      );
+    const all = (await (await get({ pageSize: 200, sorting: [] })).json()).data
+      .items as import("../modules/ticketing.ts").Ticket[];
+    const cases: [unknown[], (r: (typeof all)[number]) => boolean][] = [
+      [
+        [{ field: "requester", op: "contains", value: ["aLeX", "sam"] }],
+        (r) => /alex|sam/i.test(r.requester),
+      ],
+      [
+        [{ field: "category", op: "ne", value: ["Network", "Access"] }],
+        (r) => !["Network", "Access"].includes(r.category),
+      ],
+      [
+        [{ field: "subject", op: "not_contains", value: ["VPN", "report"] }],
+        (r) => !/vpn|report/i.test(r.subject),
+      ],
+      [
+        [{ field: "number", op: "starts_with", value: "INC-1041" }],
+        (r) => r.number.startsWith("INC-1041"),
+      ],
+      [
+        [{ field: "number", op: "ends_with", value: ["18", "19"] }],
+        (r) => r.number.endsWith("18") || r.number.endsWith("19"),
+      ],
+      [
+        [{ field: "status", op: "not_in", value: ["closed", "resolved"] }],
+        (r) => !["closed", "resolved"].includes(r.status),
+      ],
+      [
+        [{ field: "assignee", op: "is_null", value: null }],
+        (r) => r.assignee === null,
+      ],
+      [
+        [{ field: "assignee", op: "not_null", value: null }],
+        (r) => r.assignee !== null,
+      ],
+      [
+        [
+          {
+            field: "createdAt",
+            op: "between",
+            value: [all[0].createdAt, null],
+          },
+        ],
+        (r) => Date.parse(r.createdAt) >= Date.parse(all[0].createdAt),
+      ],
+      [
+        [{ field: "createdAt", op: "lt", value: all[0].createdAt }],
+        (r) => Date.parse(r.createdAt) < Date.parse(all[0].createdAt),
+      ],
+      [
+        [
+          {
+            field: "createdAt",
+            op: "eq",
+            value: new Date(all[0].createdAt)
+              .toISOString()
+              .replace("Z", "+00:00"),
+          },
+        ],
+        (r) => Date.parse(r.createdAt) === Date.parse(all[0].createdAt),
+      ],
+      [
+        [
+          { field: "status", op: "in", value: ["open", "waiting"] },
+          { field: "priority", op: "eq", value: "high" },
+        ],
+        (r) => ["open", "waiting"].includes(r.status) && r.priority === "high",
+      ],
+    ];
+    for (const [filters, predicate] of cases) {
+      const response = await get({ filters, sorting: [], pageSize: 200 });
+      assert.equal(response.status, 200);
+      const page = (await response.json()).data;
+      assert.deepEqual(
+        page.items.map((r: any) => r.id),
+        all.filter(predicate).map((r) => r.id),
+      );
+      assert.equal(page.total, all.filter(predicate).length);
+    }
+    const original = all[0];
+    f.store.run(
+      "UPDATE demo_tickets SET value=? WHERE id=?",
+      JSON.stringify({ ...original, subject: "Literal A|B \\ path: report" }),
+      original.id,
+    );
+    const filters = [
+      { field: "subject", op: "contains", value: ["A|B \\ path:"] },
+    ];
+    const single = (await (await get({ filters })).json()).data;
+    assert.equal(single.total, 1);
+    assert.equal(single.items[0].id, original.id);
+    const exported = await get({ filters, pageSize: 10 }, "export.csv");
+    assert.equal(exported.status, 200);
+    const text = await exported.text();
+    assert.match(text, /Literal A\|B/);
+    assert.equal(text.trim().split("\r\n").length, 2);
+    const summary = await get({ filters }, "summary");
+    assert.equal((await summary.json()).total, 1);
+  } finally {
+    await f.close();
+  }
+});
+test("Sales grouping and sorting are deterministic before paging; counts span all filtered rows", async () => {
+  const f = await fixture();
+  try {
+    const cookie = await f.login();
+    const get = async (query: Record<string, unknown>) =>
+      f.request(
+        "/api/ticketing/tickets?" +
+          new URLSearchParams(
+            Object.entries(query).map(([k, v]) => [
+              k,
+              typeof v === "object" ? JSON.stringify(v) : String(v),
+            ]),
+          ),
+        "GET",
+        undefined,
+        cookie,
+      );
+    const all = (await (await get({ pageSize: 200 })).json()).data
+      .items as import("../modules/ticketing.ts").Ticket[];
+    const sorting = [
+      { field: "priority", desc: true },
+      { field: "createdAt", desc: false },
+    ];
+    const order = ["low", "normal", "high", "urgent"];
+    const expected = [...all].sort(
+      (a, b) =>
+        order.indexOf(b.priority) - order.indexOf(a.priority) ||
+        a.createdAt.localeCompare(b.createdAt) ||
+        a.id.localeCompare(b.id),
+    );
+    const first = (await (await get({ pageSize: 10, sorting })).json()).data;
+    const second = (
+      await (await get({ page: 2, pageSize: 10, sorting })).json()
+    ).data;
+    assert.deepEqual(
+      [...first.items, ...second.items].map((r: any) => r.id),
+      expected.slice(0, 20).map((r) => r.id),
+    );
+    const group = [{ field: "status" }, { field: "category", desc: true }];
+    const grouped = (await (await get({ pageSize: 10, sorting, group })).json())
+      .data;
+    assert.equal(grouped.groupsTruncated, false);
+    assert.equal(
+      grouped.groups.reduce((sum: number, g: any) => sum + g.count, 0),
+      48,
+    );
+    for (const entry of grouped.groups)
+      assert.equal(
+        entry.count,
+        all.filter(
+          (r) => r.status === entry.key[0] && r.category === entry.key[1],
+        ).length,
+      );
+    const expectedGrouped = [...all].sort(
+      (a, b) =>
+        a.status.localeCompare(b.status) ||
+        b.category.localeCompare(a.category) ||
+        order.indexOf(b.priority) - order.indexOf(a.priority) ||
+        a.createdAt.localeCompare(b.createdAt) ||
+        a.id.localeCompare(b.id),
+    );
+    assert.deepEqual(
+      grouped.items.map((r: any) => r.id),
+      expectedGrouped.slice(0, 10).map((r) => r.id),
+    );
+    const final = (
+      await (await get({ page: 5, pageSize: 10, sorting, group })).json()
+    ).data;
+    assert.deepEqual(final.groups, grouped.groups);
+  } finally {
+    await f.close();
+  }
+});
+test("Sales metadata and suggestions enforce access and reject unsupported query capabilities", async () => {
+  const f = await fixture();
+  try {
+    for (const path of ["meta", "suggest?field=requester"])
+      assert.equal((await f.request("/api/ticketing/" + path)).status, 401);
+    const cookie = await f.login();
+    const meta = await (
+      await f.request("/api/ticketing/meta", "GET", undefined, cookie)
+    ).json();
+    assert.equal(meta.maxPageSize, 200);
+    assert.equal(meta.maxGroupKeys, 3);
+    assert.ok(
+      meta.fields.some((f: any) => f.name === "assignee" && f.suggestable),
+    );
+    const suggestions = await (
+      await f.request(
+        "/api/ticketing/suggest?field=requester&search=alex",
+        "GET",
+        undefined,
+        cookie,
+      )
+    ).json();
+    assert.deepEqual(suggestions, ["Alex Morgan"]);
+    assert.equal(
+      (
+        await f.request(
+          "/api/ticketing/suggest?field=password",
+          "GET",
+          undefined,
+          cookie,
+        )
+      ).status,
+      400,
+    );
+    const bad = [
+      {
+        filters: [
+          { field: "createdAt", op: "eq", value: "2026-02-30T00:00:00Z" },
+        ],
+      },
+      { sorting: "not json" },
+      { sorting: [{ field: "subject; DROP TABLE demo_tickets" }] },
+      { sorting: [{ field: "subject", desc: "false" }] },
+      {
+        group: [
+          { field: "status" },
+          { field: "priority" },
+          { field: "category" },
+          { field: "assignee" },
+        ],
+      },
+      { group: [{ field: "status" }, { field: "status" }] },
+      { group: [{ field: "createdAt" }] },
+      { filters: [{ field: "subject", op: "sql", value: "anything" }] },
+      { filters: [{ field: "password", op: "contains", value: "anything" }] },
+      { filters: [{ field: "status", op: "in", value: ["administrator"] }] },
+      {
+        filters: [
+          {
+            field: "createdAt",
+            op: "between",
+            value: ["2026-12-31T00:00:00Z", "2026-01-01T00:00:00Z"],
+          },
+        ],
+      },
+      { filters: [{ field: "createdAt", op: "eq", value: "not a date" }] },
+      { filters: [{ field: "assignee", op: "is_null", value: "not null" }] },
+      {
+        filters: Array.from({ length: 21 }, () => ({
+          field: "subject",
+          op: "eq",
+          value: "x",
+        })),
+      },
+    ];
+    for (const query of bad) {
+      const params = new URLSearchParams(
+        Object.entries(query).map(([k, v]) => [
+          k,
+          typeof v === "string" ? v : JSON.stringify(v),
+        ]),
+      );
+      assert.equal(
+        (
+          await f.request(
+            "/api/ticketing/tickets?" + params,
+            "GET",
+            undefined,
+            cookie,
+          )
+        ).status,
+        400,
+      );
+    }
+    assert.equal(f.store.get("SELECT count(*) AS n FROM demo_tickets")!.n, 48);
+  } finally {
+    await f.close();
+  }
 });

@@ -1,4 +1,4 @@
-import { type ComponentProps, type ReactNode } from "react";
+import { useRef, type ComponentProps, type ReactNode } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import * as Menu from "@radix-ui/react-dropdown-menu";
@@ -8,6 +8,7 @@ import {
   Ellipsis,
   EyeOff,
   ListFilter,
+  ListTree,
   X,
 } from "lucide-react";
 import { cn } from "../../../lib/cn";
@@ -72,7 +73,7 @@ export function TablePopover({
           collisionPadding={12}
           aria-label={title}
           className={cn(
-            "z-[70] w-80 max-w-[calc(100vw-1.5rem)] rounded-xl border border-border bg-card p-4 text-foreground shadow-lifted outline-none",
+            "z-[70] w-80 max-h-[min(85dvh,var(--radix-popover-content-available-height))] overflow-y-auto max-w-[calc(100vw-1.5rem)] rounded-xl border border-border bg-card p-4 text-foreground shadow-lifted outline-none",
             className,
           )}
         >
@@ -97,6 +98,8 @@ export function ColumnMenu({
   onSort,
   onFilter,
   onHide,
+  onGroup,
+  canGroup = true,
   hideable = true,
 }: {
   label: string;
@@ -104,12 +107,15 @@ export function ColumnMenu({
   onSort?: (desc: boolean) => void;
   onFilter?: () => void;
   onHide: () => void;
+  onGroup?: (desc: boolean) => void;
+  canGroup?: boolean;
   hideable?: boolean;
 }) {
+  const handOff = useRef(false);
   const item =
     "flex cursor-default items-center gap-2 rounded-md px-2.5 py-2 text-xs outline-none data-[highlighted]:bg-muted data-[disabled]:opacity-35";
   return (
-    <Menu.Root>
+    <Menu.Root modal={false}>
       <Menu.Trigger asChild>
         <button
           type="button"
@@ -122,6 +128,10 @@ export function ColumnMenu({
       <Menu.Portal>
         <Menu.Content
           align="start"
+          onCloseAutoFocus={(event) => {
+            if (handOff.current) event.preventDefault();
+            handOff.current = false;
+          }}
           sideOffset={5}
           collisionPadding={12}
           className="z-[70] min-w-44 rounded-lg border border-border bg-card p-1 text-foreground shadow-lifted"
@@ -144,10 +154,37 @@ export function ColumnMenu({
             </>
           )}
           {onFilter && (
-            <Menu.Item className={item} onSelect={onFilter}>
+            <Menu.Item
+              className={item}
+              onSelect={() => {
+                handOff.current = true;
+                onFilter();
+              }}
+            >
               <ListFilter aria-hidden className="size-3.5" />
               Filter by {label.toLowerCase()}
             </Menu.Item>
+          )}
+          {onGroup && (
+            <>
+              <Menu.Separator className="my-1 h-px bg-border" />
+              <Menu.Item
+                className={item}
+                disabled={!canGroup}
+                onSelect={() => onGroup(false)}
+              >
+                <ListTree aria-hidden className="size-3.5" />
+                Group ascending
+              </Menu.Item>
+              <Menu.Item
+                className={item}
+                disabled={!canGroup}
+                onSelect={() => onGroup(true)}
+              >
+                <ListTree aria-hidden className="size-3.5" />
+                Group descending
+              </Menu.Item>
+            </>
           )}
           <Menu.Separator className="my-1 h-px bg-border" />
           <Menu.Item className={item} disabled={!hideable} onSelect={onHide}>

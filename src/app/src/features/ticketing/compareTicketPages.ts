@@ -29,6 +29,8 @@ export function compareTicketPages(
     updated && `${updated} updated`,
     removed && `${removed} no longer on this page`,
     before.data.total !== after.data.total && `Total: ${after.data.total}`,
+    JSON.stringify(before.data.groups) !== JSON.stringify(after.data.groups) &&
+      "Group counts updated",
   ].filter(Boolean);
   return { text: parts.length ? parts.join(" · ") : null, highlight };
 }

@@ -27,7 +27,8 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
-      command: "npm run dev",
+      // The test listener has its own strict port and API proxy.
+      command: "npm run dev -- --bypass-lock",
       env: { VITE_APP_PORT: appPort, VITE_API_BASE_URL: apiURL },
       url: baseURL,
       timeout: 60_000,

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { hashKey, useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { RotateCcw, Save } from "lucide-react";
@@ -31,16 +31,15 @@ import { TicketFilters, TicketChips } from "../components/TicketFilters";
 import { TicketCards } from "../components/TicketCards";
 import { TicketDetailSheet } from "../components/TicketDetailSheet";
 import { SourceNotice } from "../components/SourceNotice";
-import type { Ticket } from "../types";
-const sortable = [
-  "number",
-  "subject",
-  "status",
-  "priority",
-  "requester",
-  "updatedAt",
-  "createdAt",
-];
+import {
+  ticketFields,
+  effectiveSorting,
+  setSort,
+  setGroup,
+  MAX_GROUP_KEYS,
+  type Ticket,
+} from "../types";
+import { groupKey } from "../../../components/shared/sales/primitives/groupKey";
 export function TicketsPage() {
   const { user } = useAuth();
   return user ? (
@@ -56,10 +55,25 @@ function TicketWorkspace({ user }: { user: AuthUser }) {
   const { query, columns: columnOrder, hidden } = views.state;
   const [params, setParams] = useSearchParams();
   const [filterOpen, setFilterOpen] = useState(false);
+  const [filterField, setFilterField] = useState<string | null>(null);
+  const meta = useQuery({
+    queryKey: [...keys.root, "meta"],
+    queryFn: ({ signal }) => ticketingApi.meta(signal),
+    staleTime: Infinity,
+  });
+  const fields = meta.data?.fields ?? ticketFields;
+  const sortable = fields.filter((f) => f.sortable).map((f) => f.name);
+  const sorting = effectiveSorting(query);
+  const openFilter = (field?: string) => {
+    setFilterField(field ?? null);
+    setFilterOpen(true);
+  };
   const notices = useTableNotices();
   const result = useQuery({
     queryKey: keys.list(query),
     queryFn: ({ signal }) => ticketingApi.list(query, signal),
+    refetchOnWindowFocus: (q) =>
+      q.state.status === "error" || Date.now() - q.state.dataUpdatedAt > 30000,
     placeholderData: (data, previous) =>
       keepScopedTicketPage(data, previous, keys.root),
   });
@@ -112,6 +126,26 @@ function TicketWorkspace({ user }: { user: AuthUser }) {
     if (!result.error) clear("load");
   }, [result.error, refresh.feedback?.text, notify, clear, refresh.refresh]);
   const page = result.data?.data;
+  const grouping = useMemo(() => {
+    if (!query.group?.length || !page?.groups) return undefined;
+    const counts = new Map<string, number>();
+    for (const entry of page.groups)
+      for (let i = 1; i <= entry.key.length; i++) {
+        const key = groupKey(entry.key.slice(0, i));
+        counts.set(key, (counts.get(key) ?? 0) + entry.count);
+      }
+    return {
+      levels: query.group.map((g) => ({
+        id: g.field,
+        label: fields.find((f) => f.name === g.field)?.label ?? g.field,
+      })),
+      counts,
+      truncated: page.groupsTruncated,
+      value: (row: Ticket, id: string) => row[id as keyof Ticket],
+      format: (_id: string, value: unknown) =>
+        value == null ? "(empty)" : String(value),
+    };
+  }, [query.group, page?.groups, page?.groupsTruncated, fields]);
   const maxPage = Math.max(1, Math.ceil((page?.total ?? 0) / query.pageSize));
   useEffect(() => {
     if (
@@ -174,6 +208,7 @@ function TicketWorkspace({ user }: { user: AuthUser }) {
       <DataTable
         variant="sales"
         columns={visibleColumns}
+        grouping={grouping}
         rows={page?.items ?? []}
         rowKey={(row) => row.id}
         onRowClick={selected}
@@ -201,7 +236,12 @@ function TicketWorkspace({ user }: { user: AuthUser }) {
               query={query}
               apply={views.patch}
               open={filterOpen}
-              setOpen={setFilterOpen}
+              setOpen={(open) => {
+                setFilterOpen(open);
+                if (!open) setFilterField(null);
+              }}
+              fields={fields}
+              focusField={filterField}
             />
             <span aria-hidden className="mx-0.5 h-5 w-px bg-border" />
             <TableIconButton label="Save view" onClick={saveView}>
@@ -212,7 +252,7 @@ function TicketWorkspace({ user }: { user: AuthUser }) {
               label="Reset"
               onClick={() => {
                 views.reset();
-                notify({ key: "views", tone: "info", text: "Filters reset." });
+                notify({ key: "views", tone: "info", text: "View reset." });
               }}
             >
               <RotateCcw aria-hidden className="size-4" />
@@ -252,7 +292,7 @@ function TicketWorkspace({ user }: { user: AuthUser }) {
           <TicketChips
             query={query}
             patch={views.patch}
-            onFilter={() => setFilterOpen(true)}
+            onFilter={openFilter}
           />
         }
         leadingHeader={
@@ -276,31 +316,48 @@ function TicketWorkspace({ user }: { user: AuthUser }) {
             <ColumnMenu
               label={label}
               sorted={
-                query.sort === id
-                  ? query.descending
+                sorting.some((s) => s.field === id)
+                  ? sorting.find((s) => s.field === id)!.desc
                     ? "desc"
                     : "asc"
                   : undefined
               }
               onSort={
                 sortable.includes(id)
-                  ? (descending) => views.patch({ sort: id, descending })
+                  ? (descending) =>
+                      views.patch({ sorting: setSort(query, id, descending) })
                   : undefined
               }
               onFilter={
-                ["status", "priority"].includes(id)
-                  ? () => setFilterOpen(true)
+                fields.some((f) => f.name === id && f.operators.length)
+                  ? () => openFilter(id)
                   : undefined
+              }
+              onGroup={
+                fields.some((f) => f.name === id && f.groupable)
+                  ? (desc) =>
+                      views.patch({
+                        group: setGroup(query.group ?? [], id, desc),
+                      })
+                  : undefined
+              }
+              canGroup={
+                (query.group?.length ?? 0) < MAX_GROUP_KEYS ||
+                !!query.group?.some((g) => g.field === id)
               }
               onHide={() => setVisible(id, false)}
               hideable={id !== "number"}
             />
           );
         }}
-        sort={{ id: query.sort, desc: query.descending }}
+        sort={sorting.map((s) => ({ id: s.field, desc: !!s.desc }))}
         sortable={sortable}
         onSortChange={(sort) =>
-          views.patch({ sort: sort.id, descending: sort.desc })
+          views.patch({
+            sort: sort.id,
+            descending: sort.desc,
+            sorting: [{ field: sort.id, desc: sort.desc }],
+          })
         }
         onColumnMove={moveColumn}
         pagination={{
@@ -324,6 +381,7 @@ function TicketWorkspace({ user }: { user: AuthUser }) {
             loading={result.isPending}
             onSelect={selected}
             highlight={refresh.highlight}
+            grouping={grouping}
           />
         }
       />

@@ -49,3 +49,17 @@ Verification: 16 API tests, 249 frontend tests and production build passed. The 
 - A fresh local auto-login browser additionally verified the desktop empty state, mobile cards, light/dark rendering and absence of runtime page errors. Named views are local to this browser/account/workspace; no server synchronization or live legacy provider is claimed.
 
 The initial concurrent browser run was interrupted by hot reload while formatting source. A separate retry exposed an immediate-resize assertion running during the existing shell padding transition; it now waits for the responsive layout to settle. The final 10-test run completed without source edits or retries.
+
+## Sales table feature comparison follow-up — 2026-12-20
+
+Reviewed the original Sales DataTable/QueryTable, field search, column menus, chips, views, grouping, refresh and notice implementations at `3a13a05f8c3bea00233dcd0465b9fc733a1fa141`. [SALES_TABLE_PARITY.md](SALES_TABLE_PARITY.md) maps behaviors to the current implementation and identifies deliberate differences, including browser-local personal views.
+
+Final verification:
+
+- `npm run build`: API/frontend TypeScript and Vite production build passed.
+- `npm test`: **19 API tests** and **261 frontend tests** across 64 frontend files passed. New API cases exercise multi-value positive/negative filters, nulls, zone-aware date comparison/ranges, literal punctuation, same-query CSV/summary, multi-sort across page boundaries, whole-result nested group counts, capability validation and authenticated metadata/suggestions. Direct-service permission checks now include metadata/suggestions. View tests cover structured query restoration, Reset of the selected view, the remembered interval and clean state after deleting the selected view.
+- All **12 Chromium acceptance tests passed in one final run**, against a fresh isolated SQLite file and ports 5094/5184, with no source edits or retries during that run. The two additional browser cases cover per-column/multi-value search, filtered CSV, multi-sort, nested collapse/expand/counts across pages, saved grouped views, mobile group cards, enum/null/date-range filters and free-text search when suggestions fail. Existing read-only/security/core/responsive/theme/refresh coverage also passed.
+- Browser review exposed and corrected menu-to-panel focus hand-off, popover height overflowing a short viewport, stale column focus on reopening the general panel, and auto-refresh state after deleting a personal view. The suggestion field uses the native datalist combobox role; its browser test now locates its accessible label.
+- Separate test listeners explicitly opt into Vite's multiple-process mode with `--bypass-lock`, retain strict distinct ports and use their own API proxy. The normal development listener remains available at 5176; tests never reused its local automatic-login API.
+
+No original UniOps files, live legacy records or existing database files were changed. Suggestions currently inspect at most 10,000 Demo-source records and return 50 values; grouped counts declare truncation beyond 1,000 groups. Financial totals, source editing, server-synchronized personal views and the entire Sales record-sheet framework are not claimed.

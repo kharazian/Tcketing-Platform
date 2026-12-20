@@ -60,8 +60,12 @@ test("read-only tickets, internal note persistence, filtered export and audit", 
     .getByRole("button", { name: "Filter tickets", exact: true })
     .click();
   await page
-    .getByRole("combobox", { name: "Status", exact: true })
-    .selectOption("open");
+    .getByRole("checkbox", { name: "Filter Status", exact: true })
+    .check();
+  await page
+    .getByRole("group", { name: "Status: values", exact: true })
+    .getByRole("checkbox", { name: "Open", exact: true })
+    .check();
   await page
     .getByRole("button", { name: "Apply filters", exact: true })
     .click();
@@ -72,10 +76,13 @@ test("read-only tickets, internal note persistence, filtered export and audit", 
     .getByRole("button", { name: "Filter tickets", exact: true })
     .click();
   await expect(
-    page.getByRole("combobox", { name: "Status", exact: true }),
-  ).toHaveValue("open");
+    page
+      .getByRole("group", { name: "Status: values", exact: true })
+      .getByRole("checkbox", { name: "Open", exact: true }),
+  ).toBeChecked();
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Reset", exact: true }).click();
+  await page.getByRole("button", { name: /^View:/ }).click();
+  await page.getByRole("button", { name: "All tickets", exact: true }).click();
   await page.getByRole("button", { name: "Save view", exact: true }).click();
   await table.getByRole("link", { name: /INC-/ }).first().click();
   const dialog = page.getByRole("dialog", { name: "Ticket details" });
@@ -679,4 +686,243 @@ test("personal Sales views preserve filters, columns and refresh with default, r
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
     .toBeLessThanOrEqual(360);
+});
+
+test("Sales field search, multi-sort and nested groups operate across pages and survive a saved view", async ({
+  page,
+}) => {
+  await login(page);
+  await page.goto("/tickets");
+  const table = page.getByRole("table", { name: "Tickets" }),
+    pager = page.getByRole("navigation", { name: "Pagination" });
+  await expect(table).toBeVisible();
+  // Column search opens that field already enabled. Values within the field are OR.
+  await page
+    .getByRole("button", { name: "Subject column options", exact: true })
+    .click();
+  await page
+    .getByRole("menuitem", { name: "Filter by subject", exact: true })
+    .click();
+  await expect(
+    page.getByRole("checkbox", { name: "Filter Subject", exact: true }),
+  ).toBeChecked();
+  await page
+    .getByRole("textbox", { name: "Subject: value", exact: true })
+    .fill("VPN");
+  await page
+    .getByRole("button", { name: "Add Subject value", exact: true })
+    .click();
+  await page
+    .getByRole("textbox", { name: "Subject: value", exact: true })
+    .fill("reports");
+  await page
+    .getByRole("button", { name: "Apply filters", exact: true })
+    .click();
+  await expect(pager.getByRole("status")).toHaveText("1–8 of 8");
+  let downloaded = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export CSV", exact: true }).click();
+  const exportFile = await downloaded,
+    stream = await exportFile.createReadStream(),
+    chunks: Buffer[] = [];
+  for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
+  expect(
+    Buffer.concat(chunks).toString("utf8").trim().split("\r\n"),
+  ).toHaveLength(9);
+  // Removing a chip resets the query atomically and restores all records.
+  await page
+    .getByRole("button", { name: "Remove Subject filter 1", exact: true })
+    .click();
+  await expect(pager.getByRole("status")).toHaveText("1–20 of 48");
+  await page
+    .getByRole("button", { name: "Remove sort by Updated", exact: true })
+    .click();
+  for (const label of ["Priority", "Ticket"]) {
+    await page
+      .getByRole("button", { name: `${label} column options`, exact: true })
+      .click();
+    await page
+      .getByRole("menuitem", { name: "Sort descending", exact: true })
+      .click();
+  }
+  await expect(
+    page.getByRole("button", { name: "Remove sort by Priority", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Remove sort by Ticket", exact: true }),
+  ).toBeVisible();
+  await expect(table.getByRole("link", { name: /INC-/ }).first()).toHaveText(
+    "INC-10447",
+  );
+  // Group counts are whole-result counts, independent of 10-row paging.
+  for (const label of ["Status", "Priority"]) {
+    await page
+      .getByRole("button", { name: `${label} column options`, exact: true })
+      .click();
+    await page
+      .getByRole("menuitem", { name: "Group ascending", exact: true })
+      .click();
+  }
+  await pager
+    .getByRole("combobox", { name: "Rows per page" })
+    .selectOption("10");
+  await expect(pager.getByRole("status")).toHaveText("1–10 of 48");
+  const group = table.getByRole("button", { name: /Status:.*closed.*9/i });
+  await expect(group).toHaveAttribute("aria-expanded", "true");
+  const countBefore = await table.getByRole("link", { name: /INC-/ }).count();
+  await group.click();
+  expect(await table.getByRole("link", { name: /INC-/ }).count()).toBeLessThan(
+    countBefore,
+  );
+  await group.click();
+  await expect(table.getByRole("link", { name: /INC-/ })).toHaveCount(
+    countBefore,
+  );
+  await page
+    .getByRole("button", { name: "Save as new view", exact: true })
+    .click();
+  const save = page.getByRole("dialog", {
+    name: "Save as new view",
+    exact: true,
+  });
+  await save
+    .getByRole("textbox", { name: "View name", exact: true })
+    .fill("Grouped review");
+  await save.getByRole("button", { name: "Save view", exact: true }).click();
+  await page
+    .getByRole("button", { name: "View: Grouped review", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Set Grouped review as default", exact: true })
+    .click();
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await expect(
+    page.getByRole("button", {
+      name: "Remove grouping by Status",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", {
+      name: "Remove grouping by Priority",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Remove sort by Ticket", exact: true }),
+  ).toBeVisible();
+  await pager.getByRole("button", { name: "Page 2", exact: true }).click();
+  await expect(pager.getByRole("status")).toHaveText("11–20 of 48");
+  await page
+    .getByRole("button", { name: "Remove grouping by Priority", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "View: Grouped review", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", {
+      name: "Remove grouping by Priority",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(pager.getByRole("status")).toHaveText("1–10 of 48");
+  // Mobile cards use the same group hierarchy and whole-result counts.
+  await page.setViewportSize({ width: 360, height: 844 });
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(360);
+  await expect(
+    page.getByRole("button", { name: /Status:.*closed.*9/i }),
+  ).toBeVisible();
+  await expect(pager).toBeInViewport();
+});
+
+test("Sales search panel applies enum, empty and date-range conditions and keeps suggestions optional", async ({
+  page,
+}) => {
+  await login(page);
+  await page.goto("/tickets");
+  const pager = page.getByRole("navigation", { name: "Pagination" });
+  await page
+    .getByRole("button", { name: "Filter tickets", exact: true })
+    .click();
+  await page
+    .getByRole("checkbox", { name: "Filter Status", exact: true })
+    .check();
+  const statuses = page.getByRole("group", {
+    name: "Status: values",
+    exact: true,
+  });
+  await statuses.getByRole("checkbox", { name: "Open", exact: true }).check();
+  await statuses
+    .getByRole("checkbox", { name: "Waiting", exact: true })
+    .check();
+  await page
+    .getByRole("button", { name: "Apply filters", exact: true })
+    .click();
+  await expect(pager.getByRole("status")).toHaveText("1–19 of 19");
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Assigned to column options", exact: true })
+    .click();
+  await page
+    .getByRole("menuitem", { name: "Filter by assigned to", exact: true })
+    .click();
+  await page
+    .getByRole("combobox", { name: "Assigned to: how to compare", exact: true })
+    .selectOption("is_null");
+  await page
+    .getByRole("button", { name: "Apply filters", exact: true })
+    .click();
+  await expect(pager.getByRole("status")).toHaveText("1–12 of 12");
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Filter tickets", exact: true })
+    .click();
+  await page
+    .getByRole("checkbox", { name: "Filter Created", exact: true })
+    .check();
+  await page
+    .getByRole("combobox", { name: "Created: how to compare", exact: true })
+    .selectOption("between");
+  const responsePromise = page.waitForResponse((r) =>
+    r.url().includes("/api/ticketing/tickets?"),
+  );
+  await page
+    .getByLabel("Created: from", { exact: true })
+    .fill("2020-01-01T00:00");
+  await page
+    .getByLabel("Created: to", { exact: true })
+    .fill("2030-01-01T00:00");
+  await page
+    .getByRole("button", { name: "Apply filters", exact: true })
+    .click();
+  const response = await responsePromise;
+  const filters = JSON.parse(
+    new URL(response.url()).searchParams.get("filters")!,
+  );
+  expect(filters).toEqual([
+    {
+      field: "createdAt",
+      op: "between",
+      value: [expect.stringMatching(/Z$/), expect.stringMatching(/Z$/)],
+    },
+  ]);
+  await expect(pager.getByRole("status")).toHaveText("1–20 of 48");
+  await page.getByRole("button", { name: "Reset", exact: true }).click();
+  await page.route("**/api/ticketing/suggest?**", (route) =>
+    route.fulfill({ status: 503, json: { detail: "Temporarily unavailable" } }),
+  );
+  await page
+    .getByRole("button", { name: "Requester column options", exact: true })
+    .click();
+  await page
+    .getByRole("menuitem", { name: "Filter by requester", exact: true })
+    .click();
+  await page.getByLabel("Requester: value", { exact: true }).fill("Alex");
+  await page
+    .getByRole("button", { name: "Apply filters", exact: true })
+    .click();
+  await expect(pager.getByRole("status")).toHaveText("1–8 of 8");
 });

@@ -232,6 +232,12 @@ export async function createApplication(
   app.put("/api/localization/me", (req, res) =>
     res.json(settings.saveLocalization(res.locals.actor, "me", req.body)),
   );
+  app.get("/api/ticketing/meta", (_req, res) =>
+    res.json(ticketing.meta(res.locals.actor)),
+  );
+  app.get("/api/ticketing/suggest", async (req, res) =>
+    res.json(await ticketing.suggest(res.locals.actor, req.query)),
+  );
   app.get("/api/ticketing/source", (_req, res) =>
     res.json(ticketing.descriptor(res.locals.actor)),
   );

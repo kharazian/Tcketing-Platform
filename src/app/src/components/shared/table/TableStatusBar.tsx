@@ -1,9 +1,22 @@
 import { useState, type ReactNode } from "react";
-import { Bell, CheckCircle2, Clock3, Info, X, XCircle } from "lucide-react";
+import {
+  AlertTriangle,
+  Bell,
+  CheckCircle2,
+  Clock3,
+  Info,
+  X,
+  XCircle,
+} from "lucide-react";
 import { cn } from "../../../lib/cn";
 import { TableIconButton, TablePopover } from "./TableControls";
 import type { TableNotices } from "./useTableNotices";
-const icons = { info: Info, success: CheckCircle2, error: XCircle };
+const icons = {
+  info: Info,
+  success: CheckCircle2,
+  warning: AlertTriangle,
+  error: XCircle,
+};
 export function TableStatusBar({
   notices,
   pagination,
@@ -34,7 +47,9 @@ export function TableStatusBar({
                   ? "bg-danger/10 text-danger"
                   : current.tone === "success"
                     ? "bg-success/10 text-success"
-                    : "bg-primary/8 text-primary",
+                    : current.tone === "warning"
+                      ? "bg-warning/10 text-warning"
+                      : "bg-primary/8 text-primary",
               )}
             >
               <Icon aria-hidden className="size-3.5 shrink-0" />
@@ -48,6 +63,19 @@ export function TableStatusBar({
                   onClick={current.action.run}
                 >
                   {current.action.label}
+                </button>
+              )}
+              {!!notices.moreSticky && (
+                <button
+                  type="button"
+                  className="shrink-0 rounded-full bg-card/50 px-1.5 text-[10px]"
+                  aria-label={`${notices.moreSticky} more open notices`}
+                  onClick={() => {
+                    setOpen(true);
+                    notices.markSeen();
+                  }}
+                >
+                  +{notices.moreSticky}
                 </button>
               )}
               <button
@@ -89,12 +117,49 @@ export function TableStatusBar({
               {!!notices.unseen && (
                 <span
                   aria-hidden
-                  className="absolute right-0 top-0 size-1.5 rounded-full bg-primary"
-                />
+                  className="absolute -right-1 -top-1 min-w-3 rounded-full bg-primary px-0.5 text-[8px] text-primary-foreground"
+                >
+                  {notices.unseen > 99 ? "99+" : notices.unseen}
+                </span>
               )}
             </TableIconButton>
           }
         >
+          {notices.openNotices.some(
+            (n) => n.sticky ?? (n.tone === "error" || n.tone === "warning"),
+          ) && (
+            <div className="mb-3 space-y-2 border-b border-border pb-3">
+              <p className="text-[10px] font-semibold uppercase text-muted-foreground">
+                Open notices
+              </p>
+              {notices.openNotices
+                .filter(
+                  (n) =>
+                    n.sticky ?? (n.tone === "error" || n.tone === "warning"),
+                )
+                .map((n) => (
+                  <div key={n.id} className="flex items-start gap-2 text-xs">
+                    <span className="min-w-0 flex-1 break-words">{n.text}</span>
+                    {n.action && (
+                      <button
+                        type="button"
+                        className="text-primary underline"
+                        onClick={n.action.run}
+                      >
+                        {n.action.label}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      aria-label={`Dismiss ${n.text}`}
+                      onClick={() => notices.dismiss(n.id)}
+                    >
+                      <X className="size-3" />
+                    </button>
+                  </div>
+                ))}
+            </div>
+          )}
           {notices.history.length ? (
             <>
               <ol

@@ -37,7 +37,7 @@ it("repairs retired, duplicated and newly introduced columns and protects ticket
     "number",
     ...ticketColumnIds.filter((id) => !["subject", "number"].includes(id)),
   ]);
-  expect(normalized.hidden).toEqual(["subject"]);
+  expect(normalized.hidden).toEqual([...defaultTicketView().hidden, "subject"]);
   expect(normalized.query.page).toBe(1);
   expect(normalizeTicketView({ ...view, refresh: 15 })).toBeNull();
   expect(
@@ -112,6 +112,8 @@ it("saves query, layout and refresh together; default and rename survive remount
   act(() => restored.result.current.remove(id));
   expect(restored.result.current.currentId).toBe("all");
   expect(restored.result.current.defaultId).toBeNull();
+  expect(restored.result.current.state.refresh).toBe(60);
+  expect(restored.result.current.dirty).toBe(false);
 });
 it("keeps memory unchanged if storage fails and refuses duplicate names", () => {
   const view = renderHook(() => useTicketViews("scope", "legacy"));
@@ -122,4 +124,65 @@ it("keeps memory unchanged if storage fails and refuses duplicate names", () => 
   });
   expect(() => view.result.current.saveAs("Second")).toThrow("Storage full");
   expect(view.result.current.items).toHaveLength(1);
+});
+
+it("reset restores the selected view including structured query and layout, instead of choosing all tickets", () => {
+  const view = renderHook(() => useTicketViews("scope", "legacy"));
+  act(() =>
+    view.result.current.patch({
+      filters: [{ field: "assignee", op: "is_null", value: null }],
+      sorting: [{ field: "priority", desc: true }],
+      group: [{ field: "status" }],
+    }),
+  );
+  act(() => view.result.current.saveAs("Unassigned by status"));
+  act(() => view.result.current.setDefault(view.result.current.currentId));
+  const id = view.result.current.currentId;
+  act(() =>
+    view.result.current.patch({ search: "changed", page: 3, group: [] }),
+  );
+  act(() =>
+    view.result.current.setState((current) => ({
+      ...current,
+      hidden: ["subject"],
+    })),
+  );
+  expect(view.result.current.dirty).toBe(true);
+  act(() => view.result.current.reset());
+  expect(view.result.current.currentId).toBe(id);
+  expect(view.result.current.dirty).toBe(false);
+  expect(view.result.current.state.query).toMatchObject({
+    page: 1,
+    search: "",
+    group: [{ field: "status" }],
+    sorting: [{ field: "priority", desc: true }],
+    filters: [{ field: "assignee", op: "is_null", value: null }],
+  });
+  view.unmount();
+  const restored = renderHook(() => useTicketViews("scope", "legacy"));
+  expect(restored.result.current.state.query.group).toEqual([
+    { field: "status" },
+  ]);
+});
+it("remembers the auto interval without saving a view and rejects malformed structured preferences", () => {
+  const view = renderHook(() => useTicketViews("scope", "legacy"));
+  act(() => view.result.current.setAuto(30));
+  view.unmount();
+  const restored = renderHook(() => useTicketViews("scope", "legacy"));
+  expect(restored.result.current.state.refresh).toBe(30);
+  expect(
+    normalizeTicketView({
+      ...defaultTicketView(),
+      query: { ...defaultTicketView().query, sorting: [{ field: "password" }] },
+    }),
+  ).toBeNull();
+  expect(
+    normalizeTicketView({
+      ...defaultTicketView(),
+      query: {
+        ...defaultTicketView().query,
+        group: [{ field: "status" }, { field: "status" }],
+      },
+    }),
+  ).toBeNull();
 });
